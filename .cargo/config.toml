@@ -1,0 +1,14 @@
+# crates.io 在部分网络下不通，走国内镜像（只影响本目录的构建）
+[source.crates-io]
+replace-with = "rsproxy-sparse"
+
+[source.rsproxy-sparse]
+registry = "sparse+https://rsproxy.cn/index/"
+
+[net]
+git-fetch-with-cli = true
+
+[target.x86_64-pc-windows-gnu]
+# 交叉编译到 Windows：用 homebrew 的 mingw-w64 链接器
+linker = "x86_64-w64-mingw32-gcc"
+ar = "x86_64-w64-mingw32-ar"

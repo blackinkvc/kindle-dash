@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kindle 看板</title>
+<style>
+:root{
+  --bg:#f6f6f3; --panel:#fff; --line:#e4e2dc; --line2:#efeee9;
+  --ink:#1b1b19; --dim:#6d6a63; --faint:#9a968d;
+  --ok:#2f7d4f; --warn:#a3651a; --bad:#a33a2c;
+  --r:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg);color:var(--ink);
+  font:13px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;overflow:hidden;
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:7px;padding:5px 10px}
+button:hover{background:#fafaf8}
+button.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+button.primary:hover{background:#333}
+button.ghost{border-color:transparent;background:transparent;color:var(--dim)}
+button.ghost:hover{background:#ecebe6;color:var(--ink)}
+input[type=text],input[type=number],input[type=url],textarea,select{
+  border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 7px;width:100%;
+}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#b9b5ab}
+textarea{resize:vertical;min-height:58px}
+
+/* 顶栏：macOS 用自绘标题栏，左侧 78px 给红绿灯；Windows 有系统标题栏，不留空 */
+.top{
+  height:52px;display:flex;align-items:center;gap:12px;
+  padding:0 14px 0 84px;background:rgba(255,255,255,.86);
+  border-bottom:1px solid var(--line);-webkit-app-region:drag;
+  position:relative;z-index:5;
+}
+.top *{-webkit-app-region:no-drag}
+.brand{display:flex;align-items:baseline;gap:8px;font-weight:600;font-size:14px;letter-spacing:.2px}
+.brand .v{font-weight:400;color:var(--faint);font-size:11px;letter-spacing:0}
+.spacer{flex:1}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);
+  background:#fff;border-radius:999px;padding:3px 10px;font-size:11.5px;color:var(--dim);
+  max-width:420px;
+}
+.chip b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+.chip.click{cursor:pointer}
+.chip.click:hover{border-color:#cfcbc0}
+.dot{width:7px;height:7px;border-radius:50%;background:#c8c5bc;flex:none}
+.dot.on{background:var(--ok)}
+.dot.warn{background:var(--warn)}
+
+.main{display:grid;grid-template-columns:1fr 392px;height:calc(100vh - 52px);overflow:hidden}
+body.win .top{padding-left:14px;height:46px}
+body.win .main{height:calc(100vh - 46px)}
+
+/* 左：设备画面 */
+.left{padding:16px;overflow:auto;display:flex;flex-direction:column;gap:10px;min-width:0}
+.device{
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:14px;display:flex;flex-direction:column;gap:10px;min-height:0;
+}
+.device .cap{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim)}
+.stage{
+  flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
+  background:#f0efe9;border-radius:8px;padding:10px;position:relative;
+  overflow:hidden; /* 图片按 max-height:100% 缩放后仍可能超出 padding 盒一两个像素，
+                      不裁就会在右侧多出一条滚动条，看着像布局坏了 */
+}
+.stage img{
+  max-width:100%;max-height:100%;width:auto;height:auto;display:block;
+  background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.10);border-radius:2px;
+}
+.stage .ph{color:var(--faint);font-size:12px;text-align:center;line-height:1.7;padding:30px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;font-size:11.5px;color:var(--dim)}
+.stats b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+
+/* 右：内容源 */
+.right{
+  border-left:1px solid var(--line);background:var(--panel);
+  display:flex;flex-direction:column;min-height:0;
+}
+.rh{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line2)}
+.rh .t{font-weight:600;font-size:12.5px}
+.rh .s{color:var(--faint);font-size:11px}
+.scroll{overflow:auto;flex:1;padding:10px 12px 20px}
+
+.src{
+  border:1px solid var(--line);border-radius:9px;margin-bottom:8px;background:#fff;
+  overflow:hidden;
+}
+.src.off{opacity:.55}
+.srch{display:flex;align-items:center;gap:7px;padding:7px 8px}
+.srch .grip{color:#c3bfb4;font-size:12px;cursor:default;user-select:none}
+.srch .ttl{flex:1;border:0;padding:2px 4px;background:transparent;font-weight:500}
+.srch .ttl:focus{background:#f7f6f2;border-radius:4px}
+.srch .kind{font-size:10.5px;color:var(--faint);border:1px solid var(--line2);border-radius:4px;padding:1px 5px;white-space:nowrap}
+.icon{width:22px;height:22px;padding:0;display:grid;place-items:center;border-radius:5px;border-color:transparent;background:transparent;color:var(--faint)}
+.icon:hover{background:#f0efe9;color:var(--ink)}
+.srcb{padding:0 10px 10px;display:none}
+.src.open .srcb{display:block}
+.row{display:flex;align-items:center;gap:8px;margin-top:7px}
+.row label{font-size:11.5px;color:var(--dim);white-space:nowrap;min-width:52px}
+.row .hint{font-size:10.5px;color:var(--faint)}
+.item{display:flex;align-items:center;gap:7px;margin-top:6px}
+.item input[type=checkbox]{flex:none;width:14px;height:14px}
+.item .it{flex:1}
+.item .in{width:56px;flex:none}
+.blankhint{color:var(--faint);font-size:11.5px;padding:8px 2px}
+
+.addbar{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line2);flex-wrap:wrap}
+.addbar button{font-size:11.5px;padding:4px 9px;color:var(--dim)}
+
+.set{border-top:1px solid var(--line2);padding:11px 14px;display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.set .f{display:flex;align-items:center;gap:7px}
+.set .f label{font-size:11.5px;color:var(--dim);white-space:nowrap}
+.set .f input{width:68px;text-align:center}
+.set .note{grid-column:1/-1;font-size:11px;color:var(--faint);line-height:1.6}
+
+/* toast */
+.toast{
+  position:fixed;right:16px;bottom:16px;background:var(--ink);color:#fff;
+  padding:7px 13px;border-radius:8px;font-size:12px;opacity:0;transform:translateY(6px);
+  transition:.18s;pointer-events:none;z-index:60;
+}
+.toast.show{opacity:1;transform:none}
+
+/* 引导 */
+.wz{
+  position:fixed;inset:0;background:rgba(28,28,26,.28);backdrop-filter:blur(2px);
+  display:none;z-index:50;
+}
+.wz.open{display:block}
+.wzbox{
+  position:absolute;inset:44px;max-width:980px;margin:auto;background:#fff;
+  border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.24);
+  display:grid;grid-template-columns:270px 1fr;overflow:hidden;
+  height:fit-content;max-height:calc(100vh - 88px);
+}
+.wzside{background:#faf9f5;border-right:1px solid var(--line);padding:18px 0;overflow:auto}
+.wzside h3{margin:0 18px 14px;font-size:12px;letter-spacing:.3px;color:var(--faint);text-transform:uppercase;font-weight:600}
+.step{display:flex;gap:10px;padding:9px 18px;cursor:pointer;align-items:flex-start}
+.step:hover{background:#f2f1ea}
+.step.cur{background:#eceae1}
+.step .num{
+  width:19px;height:19px;border-radius:50%;border:1px solid #d5d1c6;background:#fff;
+  display:grid;place-items:center;font-size:10.5px;color:var(--dim);flex:none;margin-top:1px;
+}
+.step.done .num{background:var(--ok);border-color:var(--ok);color:#fff}
+.step .lb{font-size:12px;line-height:1.4}
+.step.cur .lb{font-weight:600}
+.wzbody{padding:24px 26px 20px;overflow:auto}
+.wzbody h2{margin:0 0 6px;font-size:17px;font-weight:650;letter-spacing:.2px}
+.wzbody p{margin:0 0 12px;color:#4a4842;font-size:12.5px;line-height:1.75}
+.wzbody p.sm{font-size:11.5px;color:var(--dim)}
+.kvbox{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin:10px 0;font-size:12px}
+.kvbox .l{display:flex;justify-content:space-between;gap:14px;padding:3px 0}
+.kvbox .l span:first-child{color:var(--dim)}
+.kvbox .l span:last-child{font-weight:500;text-align:right;word-break:break-all}
+.cmd{
+  display:flex;align-items:center;gap:8px;background:#f6f5f0;border:1px solid var(--line);
+  border-radius:7px;padding:7px 9px;font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
+  color:#39362f;margin:8px 0;word-break:break-all;
+}
+.cmd button{font:11px/1 inherit;padding:3px 7px;flex:none}
+.wzfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;padding-top:14px;border-top:1px solid var(--line2)}
+.badge{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:4px;border:1px solid var(--line);color:var(--dim)}
+.badge.ok{color:var(--ok);border-color:#c9ddd0;background:#f2f8f4}
+.badge.bad{color:var(--bad);border-color:#e6cdc9;background:#fbf3f1}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.pick .c{border:1px solid var(--line);border-radius:9px;padding:10px;cursor:pointer}
+.pick .c.sel{border-color:#8f8a7c;background:#faf9f4}
+.pick .c .n{font-size:12px;font-weight:600;margin-bottom:3px}
+.pick .c .a{font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);word-break:break-all}
+.pick .c .d{font-size:10.5px;color:var(--faint);margin-top:5px}
+.tip{background:#fbf7ea;border:1px solid #eee2c4;border-radius:8px;padding:9px 11px;font-size:11.5px;color:#6b5520;line-height:1.7;margin:10px 0}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="brand">Kindle 看板 <span class="v" id="ver"></span></div>
+  <div class="spacer"></div>
+  <div class="chip click" id="addrChip" title="点一下复制">
+    <span class="dot" id="netDot"></span><span id="addrText">正在取地址…</span>
+  </div>
+  <div class="chip"><span class="dot" id="devDot"></span><span id="devText">设备离线</span></div>
+  <button class="ghost" id="wzBtn">使用引导</button>
+</div>
+
+<div class="main">
+  <div class="left">
+    <div class="device">
+      <div class="cap">
+        <span>画面预览</span>
+        <span style="color:var(--faint)" id="prevAt"></span>
+        <div class="spacer"></div>
+        <button class="ghost" id="repaintBtn" title="立刻重出一帧">重出</button>
+      </div>
+      <div class="stage" id="stage"><div class="ph">正在出图…</div></div>
+      <div class="stats">
+        <span>已上屏 <b id="stFrames">—</b> 帧</span>
+        <span>最近 <b id="stAgo">—</b></span>
+        <span>尺寸 <b id="stSize">—</b></span>
+        <span>触摸 <b id="stTouch">—</b></span>
+        <span id="quitBtn" title="停止本地服务并退出" style="margin-left:auto;color:var(--faint);cursor:pointer">退出应用</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="rh">
+      <div><div class="t">内容</div><div class="s" id="srcHint">按顺序从上往下排</div></div>
+      <div class="spacer"></div>
+      <span class="badge" id="saveBadge">已保存</span>
+    </div>
+    <div class="scroll" id="srcList"></div>
+    <div class="addbar" id="addBar"></div>
+    <div class="set">
+      <div class="f"><label>刷新</label><input type="number" id="setRefresh" min="10" max="3600"><span class="hint">秒</span></div>
+      <div class="f"><label>字号</label><input type="number" id="setBase" min="16" max="64"><span class="hint">px</span></div>
+      <div class="f"><label>全刷</label><input type="number" id="setFlash" min="0" max="600"><span class="hint">ms</span></div>
+      <div class="f"><label>页宽</label><input type="number" id="setWidth" min="320" max="1200"><span class="hint">px</span></div>
+      <div class="note" id="setNote"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="wz" id="wz">
+  <div class="wzbox">
+    <div class="wzside">
+      <h3>开始使用</h3>
+      <div id="steps"></div>
+    </div>
+    <div class="wzbody">
+      <h2 id="wzTitle"></h2>
+      <div id="wzContent"></div>
+      <div class="wzfoot">
+        <button class="ghost" id="wzClose">关闭</button>
+        <button id="wzPrev">上一步</button>
+        <button class="primary" id="wzNext">下一步</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const PLAT = new URLSearchParams(location.search).get('plat') || 'mac';
+if (PLAT !== 'mac') document.body.classList.add('win');
+const $ = (s) => document.querySelector(s);
+const el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+let S = null;              // 当前状态
+let saveTimer = null;
+let dirty = false;
+let dev = {};
+
+const KIND_LABEL = { clock:'时间', list:'清单', system:'本机', text:'文字', cmd:'命令', url:'网址', file:'文件' };
+const KIND_ORDER = ['clock', 'list', 'system', 'text', 'cmd', 'url', 'file'];
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 1600);
+}
+
+async function api(p, opt) {
+  const r = await fetch(p, opt);
+  if (!r.ok) throw new Error(await r.text());
+  return r.headers.get('content-type')?.includes('json') ? r.json() : r.text();
+}
+
+// ---------------------------------------------------------------- 状态与保存
+async function loadState() {
+  S = await api('/api/state');
+  renderAll();
+}
+
+function markDirty() {
+  dirty = true;
+  const b = $('#saveBadge');
+  b.textContent = '未保存';
+  b.className = 'badge bad';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 500);
+}
+
+async function save() {
+  if (!S) return;
+  try {
+    const r = await api('/api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(S) });
+    S = r.state;
+    dirty = false;
+    const b = $('#saveBadge');
+    b.textContent = '已保存';
+    b.className = 'badge ok';
+    previewSoon();
+  } catch (e) {
+    const b = $('#saveBadge');
+    b.textContent = '保存失败';
+    b.className = 'badge bad';
+    toast('保存失败：' + e.message);
+  }
+}
+
+// ---------------------------------------------------------------- 内容源渲染
+function srcItem(s, i) {
+  const open = s._open ? ' open' : '';
+  const off = s.on === false ? ' off' : '';
+  return `<div class="src${open}${off}" data-id="${esc(s.id)}">
+    <div class="srch">
+      <span class="grip">⋮⋮</span>
+      <input type="checkbox" data-act="on" ${s.on === false ? '' : 'checked'} title="显示/隐藏">
+      <input class="ttl" type="text" data-act="title" value="${esc(s.title || '')}" placeholder="标题">
+      <span class="kind">${KIND_LABEL[s.kind] || s.kind}</span>
+      <button class="icon" data-act="up" title="上移">↑</button>
+      <button class="icon" data-act="down" title="下移">↓</button>
+      <button class="icon" data-act="del" title="删除">✕</button>
+    </div>
+    <div class="srcb">${bodyFor(s)}</div>
+  </div>`;
+}
+
+function bodyFor(s) {
+  const o = s.opt || {};
+  if (s.kind === 'clock') {
+    const cd = (o.countdown || []);
+    return `<div class="row"><label>倒计时</label><span class="hint">左边写名字，右边写日期（2027-01-01 或 01-01）</span></div>` +
+      cd.map((c, i) => `<div class="item" data-cd="${i}">
+        <input class="it" type="text" data-act="cd-label" value="${esc(c.label || '')}" placeholder="名字">
+        <input class="in" type="text" data-act="cd-date" value="${esc(c.date || '')}" placeholder="日期">
+        <button class="icon" data-act="cd-del">✕</button></div>`).join('') +
+      `<div class="row"><button data-act="cd-add">加一个倒计时</button></div>`;
+  }
+  if (s.kind === 'list') {
+    const items = s.items || [];
+    return items.map((it, i) => `<div class="item" data-it="${i}">
+        <input type="checkbox" data-act="it-done" ${it.done ? 'checked' : ''}>
+        <input class="it" type="text" data-act="it-text" value="${esc(it.t || '')}" placeholder="写一件事">
+        <input class="in" type="text" data-act="it-note" value="${esc(it.n || '')}" placeholder="备注">
+        <button class="icon" data-act="it-del">✕</button></div>`).join('') +
+      (items.length ? '' : '<div class="blankhint">还没有条目</div>') +
+      `<div class="row"><button data-act="it-add">加一条</button></div>`;
+  }
+  if (s.kind === 'system') {
+    const parts = o.parts || ['battery', 'disk', 'mem', 'load'];
+    const opt = [['battery', '电量'], ['disk', '磁盘'], ['mem', '内存'], ['load', '负载'], ['uptime', '运行时长'], ['ip', '本机地址']];
+    return `<div class="row"><label>显示</label><span class="hint">${opt.map(([k, n]) =>
+      `<label style="margin-right:10px"><input type="checkbox" data-act="part" data-part="${k}" ${parts.includes(k) ? 'checked' : ''}> ${n}</label>`).join('')}</span></div>`;
+  }
+  if (s.kind === 'text') {
+    return `<textarea data-act="text" placeholder="写点什么">${esc(o.text || '')}</textarea>`;
+  }
+  if (s.kind === 'cmd') {
+    return `<div class="row"><label>命令</label><input type="text" data-act="cmd" value="${esc(o.cmd || '')}" placeholder="例如 date &quot;+%H:%M&quot;"></div>
+      <div class="row"><label>行数</label><input class="in" type="number" data-act="lines" value="${esc(o.lines || 6)}" style="width:56px"><span class="hint">取前几行输出</span></div>`;
+  }
+  if (s.kind === 'url') {
+    return `<div class="row"><label>地址</label><input type="url" data-act="url" value="${esc(o.url || '')}" placeholder="https://…"></div>
+      <div class="row"><label>取值</label><input type="text" data-act="path" value="${esc(o.path || '')}" placeholder="JSON 时填路径，如 data.0.value"></div>
+      <div class="row"><label>行数</label><input class="in" type="number" data-act="lines" value="${esc(o.lines || 6)}" style="width:56px"></div>`;
+  }
+  if (s.kind === 'file') {
+    return `<div class="row"><label>路径</label><input type="text" data-act="path-file" value="${esc(o.path || '')}" placeholder="~/notes/today.md"></div>
+      <div class="row"><label>行数</label><input class="in" type="number" data-act="lines" value="${esc(o.lines || 8)}" style="width:56px"></div>`;
+  }
+  return '';
+}
+
+function renderSources() {
+  const list = $('#srcList');
+  list.innerHTML = S.sources.map(srcItem).join('') ||
+    '<div class="blankhint">没有内容源。下面挑一种添加。</div>';
+  $('#srcHint').textContent = S.sources.filter((s) => s.on !== false).length + ' 条显示中 · 按顺序从上往下排';
+}
+
+function renderAdd() {
+  $('#addBar').innerHTML = KIND_ORDER.map((k) =>
+    `<button data-add="${k}">+ ${KIND_LABEL[k]}</button>`).join('');
+}
+
+function renderSettings() {
+  $('#setRefresh').value = S.refresh;
+  $('#setBase').value = S.base;
+  $('#setFlash').value = S.flash;
+  $('#setWidth').value = S.width;
+  const m = Math.max(1, Math.round(S.refresh / 60));
+  $('#setNote').textContent = '设备每 20 秒问一次版本号，' + m + ' 分钟内必刷一次；改完内容不用点同步。';
+}
+
+function renderAll() {
+  renderSources();
+  renderAdd();
+  renderSettings();
+  previewSoon(0);
+}
+
+// ---------------------------------------------------------------- 编辑事件
+$('#srcList').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  const host = e.target.closest('.src');
+  if (!host) return;
+  const s = S.sources.find((x) => x.id === host.dataset.id);
+  if (!s) return;
+  const act = btn && btn.dataset.act;
+  if (!act) {
+    // 点标题以外的地方也可以展开/收起
+    s._open = !s._open;
+    host.classList.toggle('open');
+    return;
+  }
+  const idx = S.sources.indexOf(s);
+  s.opt = s.opt || {};
+  if (act === 'up') { if (idx > 0) { S.sources.splice(idx, 1); S.sources.splice(idx - 1, 0, s); } }
+  else if (act === 'down') { if (idx < S.sources.length - 1) { S.sources.splice(idx, 1); S.sources.splice(idx + 1, 0, s); } }
+  else if (act === 'del') { if (!confirm('删掉「' + (s.title || '这一条') + '」？')) return; S.sources.splice(idx, 1); }
+  else if (act === 'cd-add') { s.opt.countdown = s.opt.countdown || []; s.opt.countdown.push({ label: '', date: '' }); s._open = true; }
+  else if (act === 'cd-del') { s.opt.countdown.splice(Number(btn.closest('[data-cd]').dataset.cd), 1); }
+  else if (act === 'it-add') { s.items = s.items || []; s.items.push({ t: '', done: false, n: '' }); s._open = true; }
+  else if (act === 'it-del') { s.items.splice(Number(btn.closest('[data-it]').dataset.it), 1); }
+  else return;
+  markDirty();
+  renderSources();
+  setTimeout(() => {
+    // 展开后把光标放到刚加的那一行，省一次点击
+    const host2 = document.querySelector('.src[data-id="' + s.id + '"]');
+    if (host2) { const inp = host2.querySelector('.srcb .item:last-of-type .it'); if (inp) inp.focus(); }
+  }, 0);
+});
+
+$('#srcList').addEventListener('input', (e) => {
+  const host = e.target.closest('.src');
+  if (!host) return;
+  const s = S.sources.find((x) => x.id === host.dataset.id);
+  if (!s) return;
+  const act = e.target.dataset.act;
+  if (!act) return;
+  s.opt = s.opt || {};
+  if (act === 'title') { s.title = e.target.value; host.classList.toggle('off', s.on === false); }
+  else if (act === 'on') {
+    s.on = e.target.checked;
+    host.classList.toggle('off', !s.on);
+    $('#srcHint').textContent = S.sources.filter((x) => x.on !== false).length + ' 条显示中 · 按顺序从上往下排';
+  }
+  else if (act === 'text') s.opt.text = e.target.value;
+  else if (act === 'cmd') s.opt.cmd = e.target.value;
+  else if (act === 'url') s.opt.url = e.target.value;
+  else if (act === 'path') s.opt.path = e.target.value;
+  else if (act === 'path-file') s.opt.path = e.target.value;
+  else if (act === 'lines') s.opt.lines = Number(e.target.value) || 6;
+  else if (act === 'part') {
+    const parts = new Set(s.opt.parts || []);
+    if (e.target.checked) parts.add(e.target.dataset.part); else parts.delete(e.target.dataset.part);
+    s.opt.parts = [...parts];
+  }
+  else if (act === 'cd-label' || act === 'cd-date') {
+    const i = Number(e.target.closest('[data-cd]').dataset.cd);
+    s.opt.countdown[i][act === 'cd-label' ? 'label' : 'date'] = e.target.value;
+  }
+  else if (act.startsWith('it-')) {
+    const i = Number(e.target.closest('[data-it]').dataset.it);
+    if (act === 'it-done') s.items[i].done = e.target.checked;
+    else if (act === 'it-text') s.items[i].t = e.target.value;
+    else if (act === 'it-note') s.items[i].n = e.target.value;
+  }
+  markDirty();
+});
+
+$('#addBar').addEventListener('click', (e) => {
+  const k = e.target.dataset.add;
+  if (!k) return;
+  const s = { id: 's' + Math.random().toString(36).slice(2, 8), kind: k, title: KIND_LABEL[k], on: true, opt: {} };
+  if (k === 'list') s.items = [{ t: '', done: false, n: '' }];
+  if (k === 'system') s.opt = { parts: ['battery', 'disk'] };
+  if (k === 'clock') s.opt = { countdown: [] };
+  s._open = true;
+  S.sources.push(s);
+  markDirty();
+  renderSources();
+  const host = document.querySelector('.src[data-id="' + s.id + '"]');
+  if (host) { host.scrollIntoView({ block: 'nearest' }); const inp = host.querySelector('.srcb input, .srcb textarea'); if (inp) inp.focus(); }
+});
+
+['setRefresh', 'setBase', 'setFlash', 'setWidth'].forEach((id) => {
+  $('#' + id).addEventListener('input', (e) => {
+    const k = id.slice(3).toLowerCase();
+    S[k] = Number(e.target.value);
+    if (id === 'setRefresh') {
+      const m = Math.max(1, Math.round(S.refresh / 60));
+      $('#setNote').textContent = '设备每 20 秒问一次版本号，' + m + ' 分钟内必刷一次；改完内容不用点同步。';
+    }
+    markDirty();
+  });
+});
+
+// ---------------------------------------------------------------- 预览
+let prevTimer = null;
+function previewSoon(delay) {
+  clearTimeout(prevTimer);
+  prevTimer = setTimeout(preview, delay == null ? 700 : delay);
+}
+
+function preview(force) {
+  const stage = $('#stage');
+  const img = new Image();
+  img.onload = () => {
+    stage.innerHTML = '';
+    stage.appendChild(img);
+    $('#prevAt').textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+    img.style.cursor = 'zoom-in';
+    img.onclick = () => window.open('/screen', '_blank');
+  };
+  img.onerror = () => {
+    if (!stage.querySelector('.ph')) stage.innerHTML = '<div class="ph">出图失败。看数据目录里的 log.txt。</div>';
+    $('#prevAt').textContent = '失败';
+  };
+  img.src = '/screen.png?preview=1&w=1236&h=1648&_=' + Date.now() + (force ? '&fresh=1' : '');
+}
+$('#repaintBtn').onclick = async () => { await api('/api/repaint?w=1236&h=1648'); preview(true); };
+
+// 预览定时重出：只在窗口可见时做，最小化时不做（白烧 CPU）
+setInterval(() => { if (!document.hidden && !dirty) preview(); }, 8000);
+
+// ---------------------------------------------------------------- 顶栏 / 设备
+async function refreshNet() {
+  try {
+    const a = await api('/api/net');
+    const pick = a.preferred;
+    const ts = a.tailscale;
+    $('#addrText').innerHTML = pick
+      ? `设备地址 <b>${esc(pick.url.replace('http://', ''))}</b>` + (ts ? ` · Tailscale <b>${esc(ts.ip)}</b>` : '')
+      : '没有可用网络地址';
+    $('#netDot').className = 'dot ' + (pick ? 'on' : 'warn');
+    $('#addrChip').onclick = () => {
+      if (!pick) return;
+      navigator.clipboard.writeText(pick.url).then(() => toast('已复制 ' + pick.url), () => toast(pick.url));
+    };
+  } catch (e) {
+    $('#addrText').textContent = '取地址失败';
+  }
+}
+
+async function refreshDev() {
+  try {
+    dev = await api('/api/device');
+  } catch (e) { return; }
+  const p = dev.pull || {};
+  $('#devDot').className = 'dot ' + (dev.online ? 'on' : '');
+  $('#devText').textContent = dev.online
+    ? '设备在线 · ' + (p.ago < 60 ? p.ago + ' 秒前' : Math.round(p.ago / 60) + ' 分钟前')
+    : (dev.ever && dev.ever.pulled ? '设备已离线' : '未连接设备');
+  $('#stFrames').textContent = p.n || 0;
+  $('#stAgo').textContent = p.ago >= 0 ? (p.ago < 90 ? p.ago + ' 秒前' : Math.round(p.ago / 60) + ' 分钟前') : '—';
+  $('#stSize').textContent = p.w ? p.w + '×' + p.h : '—';
+  const t = dev.touch || {};
+  $('#stTouch').textContent = t.alive ? '监听中' : (t.last && t.last.at ? '没跑' : '未启用');
+}
+
+setInterval(refreshDev, 5000);
+setInterval(refreshNet, 30000);
+refreshNet();
+refreshDev();
+loadState().then(() => { refreshNet(); });
+
+// ---------------------------------------------------------------- 启动引导
+let wzStep = 0;
+const WZ = [];
+
+function wzDone(i) {
+  const st = WZ[i] && WZ[i].state ? WZ[i].state() : false;
+  return !!st;
+}
+
+function renderWzSide() {
+  $('#steps').innerHTML = WZ.map((s, i) =>
+    `<div class="step${i === wzStep ? ' cur' : ''}${s.done ? ' done' : ''}" data-i="${i}">
+      <span class="num">${s.done ? '✓' : (i + 1)}</span>
+      <span class="lb">${esc(s.title)}<br><span style="color:var(--faint);font-size:10.5px">${esc(s.sub || '')}</span></span>
+    </div>`).join('');
+  $('#steps').querySelectorAll('.step').forEach((d) => {
+    d.onclick = () => showStep(Number(d.dataset.i));
+  });
+}
+
+async function showStep(i) {
+  wzStep = Math.max(0, Math.min(WZ.length - 1, i));
+  const s = WZ[wzStep];
+  $('#wzTitle').textContent = (wzStep + 1) + '. ' + s.title;
+  $('#wzContent').innerHTML = '<p class="sm">读取状态…</p>';
+  renderWzSide();
+  try {
+    const html = await s.body();
+    $('#wzContent').innerHTML = html;
+    if (s.mount) s.mount();
+  } catch (e) {
+    $('#wzContent').innerHTML = '<p>这一步读取失败：' + esc(e.message) + '</p>';
+  }
+  s.done = await s.test().catch(() => false);
+  renderWzSide();
+  $('#wzPrev').disabled = wzStep === 0;
+  $('#wzNext').textContent = wzStep === WZ.length - 1 ? '开始用' : '下一步';
+}
+
+function bindWzActions() {
+  $('#wzContent').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (b.tagName === 'A') e.preventDefault();
+    if (act === 'copy') {
+      const t = b.dataset.text || b.parentElement.querySelector('.cmd')?.textContent || '';
+      navigator.clipboard.writeText(t.trim()).then(() => toast('已复制'));
+    } else if (act === 'scan') {
+      await wzScan();
+    } else if (act === 'install') {
+      await wzInstall();
+    } else if (act === 'jail') {
+      localStorage.setItem('kd.jail', '1');
+      showStep(wzStep);
+    } else if (act === 'pick') {
+      localStorage.setItem('kd.pick', b.dataset.v || '');
+      showStep(wzStep);
+    } else if (act === 'open-screen') {
+      window.open('/screen', '_blank');
+    }
+  });
+}
+
+async function wzScan() {
+  const box = $('#scanBox');
+  if (box) box.innerHTML = '正在扫…';
+  try {
+    const r = await api('/api/detect');
+    const ms = r.mounts || [];
+    if (!ms.length) {
+      if (box) box.innerHTML = '<div class="tip">没发现 Kindle。确认：插好 USB 线 · 设备屏幕点亮并点「允许」· 等 5 秒再点一次扫描。</div>';
+      return ms;
+    }
+    if (box) box.innerHTML = ms.map((m) => `<div class="kvbox" style="margin:6px 0">
+      <div class="l"><span>设备</span><span>${esc(m.name)} · 固件 ${esc(m.fw || '未知')}</span></div>
+      <div class="l"><span>支持状态</span><span>${m.tier === 'ok' ? '已验证区间' : m.tier === 'legacy' ? '早期越狱机型' : m.tier === 'too-new' ? '固件过新，未验证' : '认不出固件'}</span></div>
+      <div class="l"><span>已装看板</span><span>${m.hasDash ? '是' : '否'}</span></div>
+    </div>`).join('') + '<button class="primary" data-act="install">装到这台 Kindle</button>';
+    return ms;
+  } catch (e) {
+    if (box) box.innerHTML = '<div class="tip">扫描失败：' + esc(e.message) + '</div>';
+    return [];
+  }
+}
+
+async function wzInstall() {
+  const box = $('#scanBox');
+  if (box) box.innerHTML = '正在拷贝…';
+  try {
+    const r = await api('/api/install', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    if (!r.ok) {
+      if (box) box.innerHTML = '<div class="tip">没装成：' + esc(r.why || '') + '</div>';
+      return;
+    }
+    if (box) box.innerHTML = `<div class="kvbox">
+      <div class="l"><span>写入目录</span><span>${esc(r.dashDir)}</span></div>
+      <div class="l"><span>设备将访问</span><span>${esc(r.url)}</span></div>
+      <div class="l"><span>文件</span><span>${esc((r.copied || []).join('、'))}</span></div>
+    </div><div class="tip">可以拔线了。在 Kindle 图书馆里会多出「Kindle看板」。</div>`;
+    toast('已装到设备');
+    showStep(wzStep + 1);
+  } catch (e) {
+    if (box) box.innerHTML = '<div class="tip">没装成：' + esc(e.message) + '</div>';
+  }
+}
+
+function buildWizard() {
+  WZ.length = 0;
+  WZ.push({
+    title: '这台电脑准备好了吗',
+    sub: '环境自检',
+    body: async () => {
+      const env = await api('/api/env');
+      const n = await api('/api/net');
+      const ts = env.tailscale || {};
+      return `<p>看板不依赖任何其他软件：渲染、截图、出图都在这个应用里。</p>
+        <div class="kvbox">
+          <div class="l"><span>出图引擎</span><span>${env.shots ? (env.screenshotEngine || '正常') : '未就绪'}</span></div>
+          <div class="l"><span>灰度出图</span><span>内置编码 · 无外部依赖</span></div>
+          <div class="l"><span>Tailscale</span><span>${ts.ok ? '已连接 · ' + esc(ts.ip) : esc(ts.why || '未开启')}</span></div>
+          <div class="l"><span>局域网地址</span><span>${n.lan[0] ? esc(n.lan[0].url) : '没连 WiFi'}</span></div>
+        </div>
+        ${ts.ok ? '' : '<div class="tip">没开 Tailscale 也能用：只要 Kindle 和这台电脑在同一个 WiFi 下。开了 Tailscale 才能在外面用。</div>'}`;
+    },
+    test: async () => (await api('/api/env')).shots,
+  });
+  WZ.push({
+    title: '选一个设备能连的地址',
+    sub: '局域网 / Tailscale',
+    body: async () => {
+      const n = await api('/api/net');
+      const pick = localStorage.getItem('kd.pick') || (n.lan[0] ? 'lan' : (n.tailscale ? 'ts' : ''));
+      const card = (v, name, url, desc) => {
+        if (!url) return `<div class="c" style="opacity:.5"><div class="n">${name}</div><div class="a">不可用</div><div class="d">${desc}</div></div>`;
+        return `<div class="c${pick === v ? ' sel' : ''}" data-act="pick" data-v="${v}"><div class="n">${name}</div><div class="a">${esc(url.replace('http://', ''))}</div><div class="d">${desc}</div></div>`;
+      };
+      return `<p>Kindle 上装好后，它会去这个地址拉图。两个都在，用哪个都行：</p>
+        <div class="pick">
+          ${card('lan', '局域网', n.lan[0] && n.lan[0].url, '同一个 WiFi 下最快，家里首选')}
+          ${card('ts', 'Tailscale', n.tailscale && n.tailscale.url, '在外面也能连，需两台设备登同一账号')}
+        </div>
+        <p class="sm">换网络以后，回到这里重新走一遍第 4 步就行 —— 地址是写进设备的，不会自己变。</p>`;
+    },
+    test: async () => !!(await api('/api/net')).preferred,
+  });
+  WZ.push({
+    title: 'Kindle 必须先越狱',
+    sub: '硬前提，绕不过',
+    body: async () => `<p>看板靠四个越狱后才有的能力：把位图直接刷进屏幕（<code>eips</code>）、控制屏保与前光（<code>lipc</code>）、读触摸（<code>/dev/input</code>）、从图书馆里跑脚本。</p>
+      <p>没越狱的 Kindle 这四样一样都没有，所以这一步没有替代方案。已经越狱过的机器不用再做任何事。</p>
+      <div class="kvbox"><div class="l"><span>已验证固件</span><span>5.16.3 – 5.19.5</span></div>
+      <div class="l"><span>更早（≤5.16.2）</span><span>可用，走早期越狱路径</span></div>
+      <div class="l"><span>更新（&gt;5.19.5）</span><span>未验证，别升固件</span></div></div>
+      ${localStorage.getItem('kd.jail') === '1'
+        ? '<div class="tip">已标记为越狱设备。继续下一步。</div>'
+        : '<button class="primary" data-act="jail">我的这台已经越狱</button>'}`,
+    test: async () => localStorage.getItem('kd.jail') === '1',
+  });
+  WZ.push({
+    title: '插线，把脚本装进去',
+    sub: '不用命令行',
+    body: async () => `<p>用 USB 线连上 Kindle，设备屏幕点亮后点「允许」。然后点下面的扫描。</p>
+      <button class="primary" data-act="scan">扫描设备</button>
+      <div id="scanBox" style="margin-top:10px"></div>
+      <p class="sm">装的是四个文件：拉图循环、触摸监听、两个图书馆入口。装完拔线即可。</p>`,
+    test: async () => !!(dev.ever && dev.ever.pulled),
+    mount: () => { setTimeout(wzScan, 300); },
+  });
+  WZ.push({
+    title: '在 Kindle 上点开看板',
+    sub: '屏幕会闪一次',
+    body: async () => `<p>拔掉 USB，在 Kindle 的图书馆里找到「Kindle看板」，点一下。</p>
+      <p>屏幕会黑白闪一次 —— 那就是第一帧贴上去的动作。之后它会自己跟电脑上的内容保持同步，不用再点。</p>
+      <div class="kvbox">
+        <div class="l"><span>设备最近拉图</span><span>${dev.pull && dev.pull.at ? '有记录' : '还没有'}</span></div>
+        <div class="l"><span>已上屏</span><span>${(dev.pull && dev.pull.n) || 0} 帧</span></div>
+      </div>
+      <div class="tip">点了没反应？看 data/log.txt；或者确认 Kindle 和电脑在同一个网络、第 2 步的地址没用错。</div>
+      <p class="sm">想先看看效果，可以 <a href="#" data-act="open-screen">在电脑上打开看板页</a>。</p>`,
+    test: async () => { await refreshDev(); return !!(dev.ever && dev.ever.pulled); },
+  });
+  WZ.push({
+    title: '确认两个按钮能用',
+    sub: '返回 / 刷新',
+    body: async () => `<p>看板最底下有一行：「‹ 返回　刷新」。整屏是一张贴图，所以这两个字是画在图里的，靠设备上的触摸监听去认。</p>
+      <div class="kvbox">
+        <div class="l"><span>触摸监听</span><span>${(dev.touch && dev.touch.alive) ? '运行中' : '没在跑'}</span></div>
+        <div class="l"><span>点过</span><span>${(dev.touch && dev.touch.last && dev.touch.last.at) ? esc(dev.touch.last.hit || 'miss') : '还没有'}</span></div>
+        <div class="l"><span>可点区域</span><span>${dev.rects && dev.rects.back && dev.rects.back.w ? '已下发' : '还没出图'}</span></div>
+      </div>
+      <p>在 Kindle 上点一下「刷新」，屏幕上时间应该立刻变；点「返回」回到主页。</p>
+      <div class="tip">触摸监听没跑：说明设备上启动的仍然是旧脚本，拔线重装一次第 4 步。</div>`,
+    test: async () => { await refreshDev(); return !!(dev.touch && dev.touch.alive); },
+    mount: () => { setInterval(refreshDev, 3000); },
+  });
+}
+
+$('#wzBtn').onclick = () => {
+  buildWizard();
+  $('#wz').classList.add('open');
+  showStep(0);
+};
+$('#wzClose').onclick = () => $('#wz').classList.remove('open');
+$('#wz').addEventListener('click', (e) => { if (e.target === $('#wz')) $('#wz').classList.remove('open'); });
+$('#wzPrev').onclick = () => showStep(wzStep - 1);
+$('#wzNext').onclick = () => {
+  if (wzStep === WZ.length - 1) { $('#wz').classList.remove('open'); return; }
+  showStep(wzStep + 1);
+};
+bindWzActions();
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#wz').classList.contains('open')) $('#wz').classList.remove('open');
+});
+
+$('#quitBtn').onclick = async () => {
+  if (!confirm('退出后 Kindle 拉不到新图。确定停止吗？')) return;
+  try { await fetch('/api/quit', { method: 'POST' }); } catch (e) {}
+  document.body.innerHTML = '<div style="padding:48px;font:15px -apple-system,\'PingFang SC\',sans-serif;color:#555">看板已停止。要再打开，重新启动应用即可。</div>';
+};
+
+api('/api/env').then((env) => {
+  $('#ver').textContent = 'v' + (env.version || '0.2');
+  // 首次打开自动进引导；托盘菜单里的「重新运行引导」也走同一条路。
+  const asked = new URLSearchParams(location.search).get('wz') === '1';
+  if (env.firstRun || asked) setTimeout(() => $('#wzBtn').click(), 600);
+}).catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,239 @@
+#!/bin/sh
+# Kindle 看板循环：shell wget 拉 PNG，eips 全刷上屏；不等浏览器、不碰老 WebKit。
+# 常显模式：WiFi 常开、屏幕常亮，方便 SSH/WiFi 随时连；不关 WiFi、不深睡、不用 RTC。
+#
+# 多机型适配：**本脚本自己读 fb0 真实尺寸并随请求上报**。
+# 服务端按 ?w=&h= 出图，Mac 侧不需要预知你手上是哪台 Kindle —— 换机不用改任何配置。
+#
+# 同步方式（2026-12 改）：**轮询版本号**。
+# 原来只有一个整图周期（INTERVAL，10 分钟），电脑上改完模板得等到下一个周期才上屏，
+# 用户的手感就是"要重开一次看板才同步"。现在每 POLL 秒问一次 /api/rev（一行纯文本，
+# 几百字节，不刷屏），版本变了立刻拉整图上屏 —— 改完 20 秒内自己到屏上。
+# INTERVAL 保留为兜底：就算版本号一直没变，也定期整刷一次，清残影。
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+CFG=/mnt/us/kindle-dash/config.sh
+[ -f "$CFG" ] && . "$CFG"
+
+SERVER="${DASH_URL:-http://127.0.0.1:8787/screen.png}"
+IMG=/tmp/kindle-dash.png
+REVFILE=/tmp/kindle-dash.rev
+INTERVAL="${INTERVAL:-600}"
+POLL="${POLL:-20}"
+FLAG_STOP=/tmp/kindle-dash.stop
+# 图上的「刷新」被点时 touch-watch 立这个旗标：立刻重画一帧，不等下一轮轮询。
+REDRAW=/tmp/kindle-dash.redraw
+
+rm -f "$FLAG_STOP" "$REDRAW"
+
+# ---------- 设备自身尺寸（唯一真值来源） ----------
+read_fb() {
+  FB_W=""; FB_H=""
+  if [ -f /sys/class/graphics/fb0/virtual_size ]; then
+    vs="$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null | tr -d '\r\n ')"
+    FB_W="$(printf '%s' "$vs" | cut -d, -f1 | tr -dc '0-9')"
+    FB_H="$(printf '%s' "$vs" | cut -d, -f2 | tr -dc '0-9')"
+  fi
+}
+read_fb
+
+SERIAL="$(cat /proc/usid 2>/dev/null | tr -d '\r\n')"
+
+build_url() {
+  base="$SERVER"
+  case "$base" in
+    *\?*) sep='&' ;;
+    *)    sep='?' ;;
+  esac
+  url="$base"
+  [ -n "$FB_W" ] && [ -n "$FB_H" ] && url="${url}${sep}w=${FB_W}&h=${FB_H}" && sep='&'
+  [ -n "$SERIAL" ] && url="${url}${sep}id=${SERIAL}"
+  printf '%s' "$url"
+}
+
+# /screen.png?w=..  →  /api/rev?w=..   （同源、同参数，只换最后一段）
+build_rev_url() {
+  base="$SERVER"
+  case "$base" in
+    */screen.png*) base="${base%%/screen.png*}/api/rev" ;;
+    *)             return 1 ;;
+  esac
+  case "$base" in
+    *\?*) sep='&' ;;
+    *)    sep='?' ;;
+  esac
+  url="$base"
+  [ -n "$FB_W" ] && [ -n "$FB_H" ] && url="${url}${sep}w=${FB_W}&h=${FB_H}" && sep='&'
+  [ -n "$SERIAL" ] && url="${url}${sep}id=${SERIAL}"
+  printf '%s' "$url"
+}
+
+# PNG 头里读宽高（IHDR 第 16..23 字节），用来兜底校验，防止尺寸不匹配的图贴上屏。
+png_wh() {
+  [ -s "$1" ] || return 1
+  od -An -tu1 -j16 -N8 "$1" 2>/dev/null | awk 'NF>=8{printf "%d %d", $1*16777216+$2*65536+$3*256+$4, $5*16777216+$6*65536+$7*256+$8}'
+}
+
+# 不进屏保、不深睡：让 WiFi/SSH 全程在线，看板图也不会被系统屏保盖掉。
+# 注意 preventScreenSaver 管的是"屏保/休眠"，跟前光（背光）无关。
+lipc-set-prop com.lab126.powerd preventScreenSaver 1 2>/dev/null || true
+
+# 前光关闭：墨水屏靠环境光就能显示，不需要背光常亮（那才是耗电大头）。
+# 只在启动时关一次；晚上要看书时用户在系统上手动调亮即可，循环不会覆盖。
+# flAuto/flIntensity 是 Int 属性，-set 必须带 -i，否则静默失败。
+frontlight_off() {
+  lipc-set-prop -i com.lab126.powerd flAuto 0 2>/dev/null || true
+  lipc-set-prop -i com.lab126.powerd flIntensity 0 2>/dev/null || true
+}
+frontlight_off
+
+ensure_wifi() {
+  st=$(lipc-get-prop com.lab126.wifid cmState 2>/dev/null || true)
+  case "$st" in *CONNECTED*) return 0 ;; esac
+  lipc-set-prop com.lab126.wifid enable 1 2>/dev/null
+  i=0
+  while [ "$i" -lt 30 ]; do
+    st=$(lipc-get-prop com.lab126.wifid cmState 2>/dev/null || true)
+    case "$st" in *CONNECTED*) return 0 ;; esac
+    sleep 1
+    i=$((i + 1))
+  done
+  return 1
+}
+
+# 拉整图上屏。$1 = 服务端版本号（可空）；$2 = 1 表示强制重截（点「刷新」时用，
+# 不然服务端 30 秒缓存 + 版本号没变，会原样回上一帧，看着像没反应）。
+# 成功才把版本号落盘，失败下轮还会重试。
+draw() {
+  want_rev="$1"
+  fresh="$2"
+  # 尺寸可能在运行中变化（极少见）；每次拉图前重读一次，成本为零。
+  [ -z "$FB_W" ] && read_fb
+  url="$(build_url)"
+  if [ "$fresh" = "1" ]; then
+    case "$url" in
+      *\?*) url="$url&fresh=1" ;;
+      *)    url="$url?fresh=1" ;;
+    esac
+  fi
+
+  # 保险：万一设备进过屏保，唤醒后让 powerd/无线恢复；平时无副作用。
+  lipc-set-prop com.lab126.powerd abortSuspend 1 2>/dev/null || true
+  if ensure_wifi; then
+    if wget -q -T 20 -O "$IMG.new" "$url" && [ -s "$IMG.new" ]; then
+      # 尺寸兜底：服务端若因参数丢失回了默认尺寸，宁可这轮不上屏，也不贴出错位图。
+      if [ -n "$FB_W" ] && [ -n "$FB_H" ]; then
+        wh="$(png_wh "$IMG.new")"
+        if [ -n "$wh" ] && [ "$wh" != "$FB_W $FB_H" ]; then
+          rm -f "$IMG.new"
+          echo "$(date '+%F %T') size mismatch got=[$wh] want=[$FB_W $FB_H] $url" >>/tmp/kindle-dash.log
+          return 1
+        fi
+      fi
+      mv "$IMG.new" "$IMG"
+      # gc16 = 全灰阶波形，配合 -f 强制整屏刷新，清残影。
+      # 关键：PNG 必须是设备原生分辨率（如 PW11 1236×1648）的 8-bit 灰度整屏图，从 (0,0) 整屏贴。
+      eips -w gc16 -g "$IMG" -x 0 -y 0 -f >/dev/null 2>&1
+      [ -n "$want_rev" ] && printf '%s' "$want_rev" > "$REVFILE"
+      echo "$(date '+%F %T') draw ok ${FB_W}x${FB_H} rev=[$want_rev] $url" >>/tmp/kindle-dash.log
+      return 0
+    else
+      rm -f "$IMG.new"
+      echo "$(date '+%F %T') draw fail $url" >>/tmp/kindle-dash.log
+      return 1
+    fi
+  else
+    echo "$(date '+%F %T') wifi not connected" >>/tmp/kindle-dash.log
+    return 1
+  fi
+}
+
+# 停就置停止旗标；分段 sleep 让循环在 5 秒内响应。
+# 同时盯着「刷新」旗标：点了刷新不该等满 POLL 秒。
+nap() {
+  left="$1"
+  while [ "$left" -gt 0 ]; do
+    [ -f "$FLAG_STOP" ] && return 0
+    [ -f "$REDRAW" ] && return 0
+    sleep 5
+    left=$((left - 5))
+  done
+}
+
+REV_URL="$(build_rev_url 2>/dev/null)"
+[ -z "$REV_URL" ] && echo "$(date '+%F %T') DASH_URL 末尾不是 /screen.png，退化为纯定时模式" >>/tmp/kindle-dash.log
+
+# 自我更新：USB 安装只会覆盖 /mnt/us 里那份，已经在跑的进程还是旧代码。
+# 注意 Scriptlet「Kindle看板.sh」是先把脚本**复制到 /tmp 再跑**的，
+# 所以要比对**源文件**而不是 $0 —— 盯着 $0 永远看不到覆盖（实测踩到）。
+# 变了就把新版本复制到 /tmp 副本再 exec 重来，以后升级不用再点一次看板。
+# （这一版之前的旧脚本没有这段，所以**第一次**换到本版仍要手动重启一次。）
+SELF="$0"
+SRC="${DASH_SRC:-/mnt/us/kindle-dash/dash-loop.sh}"   # DASH_SRC 仅供本机测试
+[ -s "$SRC" ] || SRC="$SELF"
+self_hash() { md5sum "$1" 2>/dev/null | cut -d' ' -f1; }
+MY_HASH="$(self_hash "$SRC")"
+
+last_rev="$(cat "$REVFILE" 2>/dev/null | tr -d '\r\n')"
+elapsed=0
+
+# 启动先画一帧：不等版本号，脚本被点开就要有画面。
+draw "$last_rev" && elapsed=0
+
+while true; do
+  [ -f "$FLAG_STOP" ] && break
+  nap "$POLL"
+  [ -f "$FLAG_STOP" ] && break
+  elapsed=$((elapsed + POLL))
+
+  # 源脚本被换过？把新版本同步到正在跑的副本，再交给它继续。
+  # -s 挡住「正写到一半」的空文件；复制失败就不 exec（宁可跑旧的）。
+  if [ -s "$SRC" ]; then
+    nh="$(self_hash "$SRC")"
+    if [ -n "$nh" ] && [ -n "$MY_HASH" ] && [ "$nh" != "$MY_HASH" ]; then
+      if [ "$SRC" != "$SELF" ]; then
+        cp "$SRC" "$SELF" 2>/dev/null || true
+        chmod +x "$SELF" 2>/dev/null || true
+      fi
+      echo "$(date '+%F %T') dash-loop.sh 已更新，重启循环" >>/tmp/kindle-dash.log
+      exec /bin/sh "$SELF"
+    fi
+  fi
+
+  # 有人点了图上的「刷新」：立刻重截一帧，不参与下面的版本号比较，
+  # 也不受「刚摸过屏幕先别重绘」的暂停影响 —— 那次暂停是给系统工具栏的。
+  if [ -f "$REDRAW" ]; then
+    rm -f "$REDRAW"
+    draw "$last_rev" 1 && elapsed=0
+    continue
+  fi
+
+  cur=""
+  if [ -n "$REV_URL" ]; then
+    # -T 8：版本号请求要极短，WiFi 半死不活时别拖住整轮。
+    cur="$(wget -q -O - -T 8 "$REV_URL" 2>/dev/null | head -n1 | cut -d' ' -f1 | tr -d '\r\n')"
+  fi
+
+  need=0
+  [ -n "$cur" ] && [ "$cur" != "$last_rev" ] && need=1
+  [ "$elapsed" -ge "$INTERVAL" ] && need=1
+
+  # 刚有人摸过屏幕：多半正在用系统工具栏 / 点书退出。这段别重绘，
+  # 否则刚拉出来的面板被 20 秒后的刷新盖回去，手感就是"点不动"。
+  if [ "$need" -eq 1 ] && [ -f /tmp/kindle-dash.touch ]; then
+    pause_until="$(cat /tmp/kindle-dash.touch 2>/dev/null | tr -dc '0-9')"
+    [ -n "$pause_until" ] || pause_until=0
+    [ "$pause_until" -gt "$(date +%s)" ] && need=0
+  fi
+
+  if [ "$need" -eq 1 ]; then
+    if draw "${cur:-$last_rev}"; then
+      [ -n "$cur" ] && last_rev="$cur"
+      elapsed=0
+    fi
+  fi
+done
+
+lipc-set-prop com.lab126.powerd preventScreenSaver 0 2>/dev/null || true
+rm -f "$FLAG_STOP"
+echo "$(date '+%F %T') stopped" >>/tmp/kindle-dash.log
