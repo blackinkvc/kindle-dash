@@ -26,7 +26,12 @@ POLL="${POLL:-20}"
 # 每分钟都整屏 gc16 闪一下，看一天眼睛受不了 —— 所以平时走 du，
 # 每 FULL_EVERY 次（约半小时）补一次 gc16 清残影；点「刷新」和第一帧也全刷。
 WAVE="${WAVE:-du}"
-FULL_EVERY="${FULL_EVERY:-8}"
+# 4 次（约 4 分钟）补一次 gc16。不能只靠 24 次那种长间隔：Kindle 自己的顶栏 /
+# 搜索框会临时盖在 fb 上，盖住又消失之后那块像素已经被系统改写了，而我们的
+# 内容没变 —— du 只驱动「变了的像素」，于是那块永远恢复不了（真机上就是
+# 「搜索框消了之后，每小时活跃度有一块显示不出来」）。gc16 是不管有没有变
+# 都整屏重写，才能把它擦回来。
+FULL_EVERY="${FULL_EVERY:-4}"
 # 上一帧上屏的尺寸：一变就整屏重排，必须 gc16，不能 du（会留两层字）
 LAST_WH=""
 FLAG_STOP=/tmp/kindle-dash.stop
@@ -53,6 +58,22 @@ read_fb() {
 read_fb
 
 SERIAL="$(cat /proc/usid 2>/dev/null | tr -d '\r\n')"
+
+# ---------- 触摸监听（图上「返回」「刷新」） ----------
+# documents/Kindle看板.sh 是早期那份、只拉 dash-loop，不会拉 touch-watch ——
+# 结果就是图上两个按钮点了永远没反应（/api/device 里 touch.alive 一直是 false）。
+# 与其指望用户重新装一遍启动脚本，不如让循环自己把监听拉起来：
+# 单实例、脱离终端，挂了也只是触摸失效，看板照常翻。
+start_touch_watch() {
+  [ -f /mnt/us/kindle-dash/touch-watch.sh ] || return 0
+  cp /mnt/us/kindle-dash/touch-watch.sh /tmp/kindle-touch-watch.sh 2>/dev/null || return 0
+  [ -f /tmp/kindle-touch-watch.sh ] || return 0
+  pkill -f "/tmp/kindle-touch-watch\.sh" 2>/dev/null || true
+  sleep 1
+  setsid sh /tmp/kindle-touch-watch.sh </dev/null >>/tmp/kindle-dash.log 2>&1 &
+  echo "$(date '+%F %T') touch-watch started" >>/tmp/kindle-dash.log
+}
+start_touch_watch
 
 build_url() {
   base="$SERVER"
