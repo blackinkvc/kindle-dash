@@ -517,12 +517,11 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
                 let gap = 3.4 * k;
                 let ai_lbl = hm_min(ai_t);
                 let hu_lbl = if ok { hm_min(hu_t) } else { "读不到".to_string() };
-                // 行尾留的宽度按「较长的那一个」算：写死会在「1 小时 46 分」上溢出
-                let tail_w = ctx
-                    .width(&ai_lbl, tiny, false, 0.0)
-                    .max(ctx.width(&hu_lbl, tiny, false, 0.0))
-                    + 8.0 * k;
-                let cellw = (max_w - label_w - tail_w - 5.0 * k).max(120.0 * k);
+                // 行尾宽度写死上限（tiny 下「6 小时 29 分」约 110k），
+                // 不靠文字测量反算 —— 实测测出来的值和真正画出来的对不上，
+                // 格子就会一直画到字底下，字压在最后几格上。
+                let tail_w = 122.0 * k;
+                let cellw = (max_w - label_w - 5.0 * k - tail_w).max(120.0 * k);
                 let bw = ((cellw - gap * 23.0) / 24.0).max(3.0 * k);
                 let gh = 18.0 * k;
                 let rgap = 5.5 * k;
@@ -551,9 +550,13 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
                 for (ri, (name, vals, on)) in rows_def.iter().enumerate() {
                     let top = ctx.y;
                     let llh = tiny * 1.25;
-                    // 行尾：这一排自己的累计时长，跟格子垂直居中对齐
+                    // 行尾：这一排自己的累计时长，跟格子垂直居中对齐。
+                    // 用显式 x 而不是右对齐：格子右端是算出来的，字也从同一处起，
+                    // 两者不可能再叠在一起（右对齐那条路已经在真机上翻过车）。
+                    let x0 = pad_l + label_w + 5.0 * k;
+                    let tail_x = x0 + 24.0 * bw + 23.0 * gap + 9.0 * k;
                     ctx.ops.push(Op::T(Txt {
-                        x: 0.0,
+                        x: tail_x,
                         y: top + (gh - llh) * 0.5 + 1.0 * k,
                         s: if ri == 0 { ai_lbl.clone() } else { hu_lbl.clone() },
                         size: tiny,
@@ -562,7 +565,7 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
                         letter: 0.0,
                         lh: llh,
                         strike: false,
-                        right: Some(w as f32 - pad_r),
+                        right: None,
                     }));
                     ctx.ops.push(Op::T(Txt {
                         x: pad_l,
@@ -576,7 +579,6 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
                         strike: false,
                         right: None,
                     }));
-                    let x0 = pad_l + label_w + 5.0 * k;
                     for i in 0..24 {
                         let x = x0 + i as f32 * (bw + gap);
                         let v = vals.get(i).copied().unwrap_or(0.0);
@@ -811,6 +813,12 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
                             (wall_dn(t), neck + (y1 - neck) * t)
                         };
                         pts.push((cx + w, y));
+                    }
+                    // 显式回到首点：Op::Poly 描边只连相邻点、不会自己闭合。
+                    // 少了这一下，空着的上瓶就只剩两条斜线（顶盖那条边不存在），
+                    // 跟下瓶的黑三角合起来正好是个「X 加三角」——用户两次都指出这个。
+                    if let Some(first) = pts.first().copied() {
+                        pts.push(first);
                     }
                     Op::Poly { pts, fill: None, stroke: Some((c, sw)) }
                 };

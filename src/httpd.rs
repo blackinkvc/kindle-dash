@@ -269,21 +269,41 @@ fn render_png(app: &Arc<App>, w: u32, h: u32, fresh: bool) -> Result<Arc<Vec<u8>
     st2["__foot"] = json!(collect::foot_text(&st));
 
     let t0 = Instant::now();
-    let r = layout::render(&app.fonts, &st2, &blocks, w, h);
-    let png = pngenc::encode_gray(w, h, &r.gray);
+    // 双缓冲兜底：有的 Kindle 固件把 fb 的「高」报成面板高的两倍（实测
+    // 1248×3296）。照单全收会按两倍高排版 —— 内容纵向撑开、上屏只看到上半张，
+    // 用户的原话是「太大了，显示不完全」。设备端脚本已经会除二，但这台设备的
+    // 脚本还没更新到那一版，所以这里再兜一层：按一半高排版、画在图片顶部，
+    // 下半留白。**返回尺寸仍然是设备要的那个**，它自己的尺寸校验才不会丢帧。
+    let logical_h = if h > w.saturating_mul(9) / 5 { h / 2 } else { h };
+    let r = layout::render(&app.fonts, &st2, &blocks, w, logical_h);
+    let (back, reload) = (r.back, r.reload);
+    let gray = if logical_h == h {
+        r.gray
+    } else {
+        let mut full = vec![255u8; (w * h) as usize];
+        let n = r.gray.len().min(full.len());
+        full[..n].copy_from_slice(&r.gray[..n]);
+        full
+    };
+    let png = pngenc::encode_gray(w, h, &gray);
     if png.is_empty() {
         return Err("PNG 编码失败".into());
     }
     app.log(&format!(
-        "render {}x{} {}ms {}KB 缩放{:.2}",
+        "render {}x{}{} {}ms {}KB 缩放{:.2}",
         w,
         h,
+        if logical_h == h {
+            String::new()
+        } else {
+            format!("（面板 {}，双缓冲已折算）", logical_h)
+        },
         t0.elapsed().as_millis(),
         png.len() / 1024,
         r.scale
     ));
 
-    app.nav.lock().unwrap().insert(key.clone(), (r.back, r.reload));
+    app.nav.lock().unwrap().insert(key.clone(), (back, reload));
     let arc = Arc::new(png);
     app.png
         .lock()

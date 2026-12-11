@@ -26,7 +26,9 @@ POLL="${POLL:-20}"
 # 每分钟都整屏 gc16 闪一下，看一天眼睛受不了 —— 所以平时走 du，
 # 每 FULL_EVERY 次（约半小时）补一次 gc16 清残影；点「刷新」和第一帧也全刷。
 WAVE="${WAVE:-du}"
-FULL_EVERY="${FULL_EVERY:-24}"
+FULL_EVERY="${FULL_EVERY:-8}"
+# 上一帧上屏的尺寸：一变就整屏重排，必须 gc16，不能 du（会留两层字）
+LAST_WH=""
 FLAG_STOP=/tmp/kindle-dash.stop
 # 图上的「刷新」被点时 touch-watch 立这个旗标：立刻重画一帧，不等下一轮轮询。
 REDRAW=/tmp/kindle-dash.redraw
@@ -40,6 +42,12 @@ read_fb() {
     vs="$(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null | tr -d '\r\n ')"
     FB_W="$(printf '%s' "$vs" | cut -d, -f1 | tr -dc '0-9')"
     FB_H="$(printf '%s' "$vs" | cut -d, -f2 | tr -dc '0-9')"
+  fi
+  # 双缓冲：有的固件把 fb 的「高」报成面板高的两倍（实测 Paperwhite 5 报
+  # 1248x3296）。照单全收的话服务端会按两倍高排版，上屏只剩半张、字挤成一团。
+  # 判据只用形状：正常的 Kindle 屏高宽比 ≈1.33，超过 1.8 就一定不是真面板高。
+  if [ -n "$FB_W" ] && [ -n "$FB_H" ] && [ "$FB_H" -gt "$((FB_W * 9 / 5))" ]; then
+    FB_H=$((FB_H / 2))
   fi
 }
 read_fb
@@ -139,11 +147,14 @@ draw() {
       fi
       mv "$IMG.new" "$IMG"
       # 波形选择：平时 du（只刷变化像素、不闪），攒够 FULL_EVERY 次再 gc16 清残影。
-      # 首帧（DRAW_COUNT 从 FULL_EVERY 起）与点「刷新」（fresh=1）都走全刷：
-      # 一个是为了把开机残影压干净，一个是因为内容可能整屏重排。
+      # 首帧（DRAW_COUNT 从 FULL_EVERY 起）、点「刷新」（fresh=1）、**上屏尺寸变了**
+      # （换机型/改了 fb 读数）都走全刷：du 只驱动灰阶之间的小幅变化，整屏重排
+      # 时会把上一版的字留在底下，看起来就是两层字叠着（真机上拍到了）。
       DRAW_COUNT=$((DRAW_COUNT + 1))
-      if [ "$fresh" = "1" ] || [ "$DRAW_COUNT" -gt "$FULL_EVERY" ]; then
+      WH_NOW="${FB_W}x${FB_H}"
+      if [ "$fresh" = "1" ] || [ "$DRAW_COUNT" -gt "$FULL_EVERY" ] || [ "$WH_NOW" != "$LAST_WH" ]; then
         DRAW_COUNT=1
+        LAST_WH="$WH_NOW"
         eips -w gc16 -g "$IMG" -x 0 -y 0 -f >/dev/null 2>&1
         W_USED="gc16/full"
       else
