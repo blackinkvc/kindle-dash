@@ -583,11 +583,14 @@ fn route(app: &Arc<App>, mut req: tiny_http::Request) {
             let is_preview = q.get("preview").map(|v| v == "1").unwrap_or(false)
                 || (ua.contains("Chrome") && ua.contains("Macintosh"))
                 || ua.contains("Safari");
-            if !is_preview {
-                let ip = req
-                    .remote_addr()
-                    .map(|a| a.ip().to_string())
-                    .unwrap_or_default();
+            let ip = req
+                .remote_addr()
+                .map(|a| a.ip().to_string())
+                .unwrap_or_default();
+            // 本机回环也不算设备：`curl localhost/screen.png` 会把「在线」点亮成
+            // 假绿点（实测踩过 —— 用 curl 验出图，控制台就说 Kindle 已连上）。
+            let is_loop = ip == "127.0.0.1" || ip == "::1" || ip.is_empty();
+            if !is_preview && !is_loop {
                 let mut p = app.pull.lock().unwrap();
                 p.at = now_ms();
                 p.ip = ip;
