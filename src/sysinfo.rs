@@ -124,6 +124,8 @@ pub fn battery() -> String {
     }
 }
 
+/// 磁盘：只写「还剩多少」看不出这块盘到底多大 —— 剩 20GB 在 256G 上是告急、
+/// 在 4T 上不值一提。所以给「剩 / 共」两个数。
 pub fn disk() -> String {
     #[cfg(unix)]
     {
@@ -132,8 +134,13 @@ pub fn disk() -> String {
             if let Some(line) = out.lines().nth(1) {
                 let f: Vec<&str> = line.split_whitespace().collect();
                 if f.len() > 3 {
-                    if let Ok(avail_kb) = f[3].parse::<f64>() {
-                        return format!("剩 {} GB", gb(avail_kb * 1024.0));
+                    let avail = f[3].parse::<f64>().ok();
+                    let total = f[1].parse::<f64>().ok();
+                    if let (Some(a), Some(t)) = (avail, total) {
+                        if t > 0.0 {
+                            return format!("剩 {} / 共 {} GB", gb(a * 1024.0), gb(t * 1024.0));
+                        }
+                        return format!("剩 {} GB", gb(a * 1024.0));
                     }
                 }
             }
@@ -143,14 +150,18 @@ pub fn disk() -> String {
     #[cfg(windows)]
     {
         let (out, _) = sh(
-            "$d=Get-PSDrive C; [math]::Round($d.Free/1GB)",
+            "$d=Get-PSDrive C; \"$([math]::Round($d.Free/1GB))|$([math]::Round(($d.Free+$d.Used)/1GB))\"",
             6000,
         );
-        let t = out.trim();
-        if t.is_empty() {
+        let mut it = out.trim().split('|');
+        let free = it.next().unwrap_or("").trim().to_string();
+        let total = it.next().unwrap_or("").trim().to_string();
+        if free.is_empty() {
             "—".into()
+        } else if total.is_empty() || total == "0" {
+            format!("剩 {} GB", free)
         } else {
-            format!("剩 {} GB", t)
+            format!("剩 {} / 共 {} GB", free, total)
         }
     }
 }
@@ -209,18 +220,59 @@ pub fn mem() -> String {
     }
 }
 
+/// 「负载」这个词对外行是空的：它其实是「最近 1 分钟平均有多少个任务在排队
+/// 等 CPU」，跟核数比才有意义。所以这里不只给数字，还替人判一句轻重。
+fn busy_word(load: f64, ncpu: f64) -> &'static str {
+    if ncpu <= 0.0 {
+        "—"
+    } else if load < ncpu * 0.7 {
+        "轻"
+    } else if load < ncpu * 1.05 {
+        "中"
+    } else {
+        "重"
+    }
+}
+
 pub fn load() -> String {
     #[cfg(target_os = "macos")]
     {
         let (out, _) = sh("sysctl -n vm.loadavg", 3000);
+        let (nc, _) = sh("sysctl -n hw.ncpu", 2000);
+        let ncpu = nc.trim().parse::<f64>().unwrap_or(0.0);
         if let Some(v) = num_after(&out, "{") {
-            return format!("{:.2}", v);
+            return format!("{:.2} · {}", v, busy_word(v, ncpu));
         }
         "—".into()
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
     {
-        // Windows 没有 loadavg 这个概念，别硬编一个假的数字
+        // Windows 没有 loadavg，但 CPU 占用率表达的是同一件事
+        let (out, _) = sh(
+            "(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average",
+            6000,
+        );
+        let p = out.trim().parse::<f64>().unwrap_or(-1.0);
+        if p < 0.0 {
+            return "—".into();
+        }
+        let word = if p < 40.0 {
+            "轻"
+        } else if p < 75.0 {
+            "中"
+        } else {
+            "重"
+        };
+        format!("{}% · {}", p.round() as i64, word)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let ncpu = std::thread::available_parallelism().map(|n| n.get() as f64).unwrap_or(0.0);
+        if let Ok(txt) = std::fs::read_to_string("/proc/loadavg") {
+            if let Some(v) = txt.split_whitespace().next().and_then(|x| x.parse::<f64>().ok()) {
+                return format!("{:.2} · {}", v, busy_word(v, ncpu));
+            }
+        }
         "—".into()
     }
 }

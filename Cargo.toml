@@ -1,6 +1,6 @@
 [package]
 name = "kindle-dash"
-version = "0.2.0"
+version = "0.4.2"
 edition = "2021"
 description = "Kindle 看板：自己采集内容、自己排版渲染成墨水屏位图的本地服务"
 license = "MIT"

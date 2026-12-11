@@ -8,8 +8,8 @@
 
 | 产物 | 大小 | 说明 |
 |---|---|---|
-| `dist/Kindle看板-0.2.0-arm64.dmg` | 1.0 MB | Mac：拖进 Applications |
-| `dist/Kindle看板-Setup-0.2.0.exe` | 890 KB | Windows x64：双击安装，带桌面与开始菜单快捷方式 |
+| `dist/Kindle看板-0.4.1-arm64.dmg` | 1.0 MB | Mac：拖进 Applications |
+| `dist/Kindle看板-Setup-0.4.0.exe` | 0.9 MB | Windows x64：双击安装，带桌面与开始菜单快捷方式 |
 | `dist/Kindle 看板.app` | 1.1 MB | 未打包的 app（可直接运行） |
 
 作为对照：同一功能的 Electron 版是 100 MB / 88 MB，启动要 2–3 秒；这一版冷启动
@@ -19,9 +19,21 @@
 
 ## 一、装与开
 
-**Mac**：双击 DMG，把「Kindle 看板」拖进 Applications。首次打开如果被 Gatekeeper
-拦住，**右键点图标 → 打开**（没有做 Apple 公证，需要开发者账号；签名用的是本机
-「Moshan Local Code Signing」证书，不是 ad-hoc）。
+**Mac（本机自己用，推荐）**：一条命令装好、起好、以后开机自己起来，全程不要密码、
+不弹任何授权框：
+
+```bash
+bash packaging/build-mac.sh      # 构建 + 静默安装 + 立刻重启成新版本
+```
+
+装到 `~/Applications/Kindle 看板.app`（用户目录，写它不需要管理员），同时装一个
+`~/Library/LaunchAgents/com.pamphile.kindle-dash.plist`，登录时自动在跑。
+以后每次改完代码跑一遍上面那条命令，本机这份就一定是最新的——构建脚本默认就会装，
+`--no-install` 才跳过。
+
+**给别人（DMG）**：双击 DMG，把「Kindle 看板」拖进 Applications。没做 Apple 公证
+（要开发者账号），签名用的是本机「Moshan Local Code Signing」证书而不是 ad-hoc，
+所以自己机器上不会报「已损坏」；别人首次打开可能要点一次右键 → 打开。
 
 **Windows**：双击 Setup，装到 `%LOCALAPPDATA%\KindleDashboard`，不需要管理员权限。
 装完桌面有快捷方式。
@@ -33,7 +45,7 @@
 
 | 平台 | 位置 |
 |---|---|
-| macOS | `~/Library/Application Support/KindleDashboard/data/` |
+| macOS | `~/Library/Application Support/kindle-dash/data/`（与旧的 Electron 版同一个目录，换版不丢配置） |
 | Windows | `%APPDATA%\KindleDashboard\data\` |
 
 里面只有 `state.json`（全部内容与设置）和 `log.txt`（运行日志）。
@@ -58,17 +70,68 @@
 
 ## 三、内容由软件自己采集
 
-内置七种来源，都在控制台里加，顺序就是屏上顺序：
+内置十三种来源，都在控制台里加，顺序就是屏上顺序：
 
-| 类型 | 取什么 | 关键配置 |
+| 类型 | 卡上标题 | 取什么 | 关键配置 |
+|---|---|---|---|
+| `clock` | 当前时间 | 时间/日期 + 若干倒计时 | `countdown: [{label,date}]`，日期可写 `2027-02-06` 或 `12-25` |
+| `system` | 本机状态 | 电量 / 磁盘（剩 / 共）/ 内存 / 系统繁忙 / 运行时长 / IP | `parts: [battery,disk,mem,load,uptime,ip]` |
+| `list` | 待办清单 | 自己维护的清单（可勾完成） | 直接编辑条目，`n` 是右侧小注 |
+| `text` | （默认无标题） | 一段固定文字 | `opt.text`，支持换行；标题留空就不画标题行 |
+| `cmd` | 命令输出 | 跑一条命令取前几行 | `opt.cmd`、`opt.lines` |
+| `url` | 网络数据 | 抓一个地址，JSON 可按路径取值 | `opt.url`、`opt.path`（如 `data.0.value`） |
+| `file` | 文件内容 | 读一个文件的头几行 | `opt.path`，支持 `~` |
+| `hours` | 每小时活跃度 | 24 格 × 2 行热图：上排 AI 有动作的分钟、下排人有 App 在前台的分钟 | 不用配 |
+| `screen` | 应用使用时长 | 今天各 App 用了多久，像手机上那份 | `apps`（列前几个，默认 5） |
+| `hourglass` | 今日沙漏 | 今天过了多少、还剩多少 | `size`（0.6–1.6）、`style`（`classic`/`minimal`/`tech`/`gothic`/`real`） |
+| `dayrail` | 当前时间轴 | 一条 24 小时的轨，指针是现在 | 不用配 |
+| `periods` | 周期进度 | 周 / 月 / 年三条进度，各剩几天 | 不用配 |
+| `shichen` | 十二时辰 | 现在哪个时辰、这一段还剩多少 | 不用配 |
+
+控制台右栏「内容」底部的添加条会按状态分两段：**已经在看板上的卡是实心浅底带绿点**
+（同一类型有两张时角标写数字），**还没添加的留虚线圈 + 浅字**，中间一行小字「可添加」。
+实心的照样能点 —— 一个类型常常要两张（比如两个清单）；加完删完这条会自动重排。
+卡片行右边的灰色类型徽章只在「标题被改过」时出现，标题本来就等于类型名的不再重复一遍。
+
+卡名都是正式标题（`每小时活跃度`、`今日沙漏`、`当前时间轴`…），不是口语。升级时
+只替换「还是老默认名」的标题，自己改过的不动。
+
+`hours` 是热图不是柱状图：一格一小时，满格 60 分钟（右上角标明），越黑越满；
+每排的累计时长写在自己那一行的行尾，跟着 AI / 人 走。**没干活的钟点也画格子**
+（浅灰），还没到的钟点近乎空白 —— 不画的话「凌晨那几个空档」和「卡片到这里就结束了」
+看起来一模一样。当前钟点在刻度带上有一个小黑块。
+
+`hourglass` 的五种风格都是 Rust 矢量画的（墨水屏没有半透明，玻璃反光只能用浅灰暗示），
+文生图只用来定调子，实际形状按风格重绘。`size` 管大小，一屏塞得多就往 0.8 调。
+
+`system` 里「系统繁忙」原来叫「负载」：最近 1 分钟平均有多少个任务在排队等 CPU，
+跟核数比才有意义（比核数少算轻，超过就是超载）。磁盘写「剩 64 / 共 228 GB」——
+只写剩多少看不出这块盘到底多大。
+
+### 时间那几张卡的数据从哪来
+
+| 卡 | 数据 | 出处 |
 |---|---|---|
-| `clock` | 当前时间/日期 + 若干倒计时 | `countdown: [{label,date}]`，日期可写 `2027-02-06` 或 `12-25` |
-| `system` | 本机电量/磁盘/内存/负载/运行时长/IP | `parts: [battery,disk,mem,load,uptime,ip]` |
-| `list` | 自己维护的清单（可勾完成） | 直接编辑条目，`n` 是右侧小注 |
-| `text` | 一段固定文字 | `opt.text`，支持换行 |
-| `cmd` | 跑一条命令取前几行 | `opt.cmd`、`opt.lines` |
-| `url` | 抓一个地址，JSON 可按路径取值 | `opt.url`、`opt.path`（如 `data.0.value`） |
-| `file` | 读一个文件的头几行 | `opt.path`，支持 `~` |
+| `hours` 上排「AI」 | 今天每一小时里「有动作的分钟数」 | 本地 agent 会话记录的时间戳：`~/.workbuddy/projects`、`~/.claude/projects`、`~/.codex/sessions`。只读文件尾部 4MB，字节扫 `"timestamp"`，不解析 JSON |
+| `hours` 下排「人」 | 今天每一小时里「有 App 在前台」的秒数 | 系统 `knowledgeC.db` 的 `/app/usage`，区间取并集 |
+| `screen` | 今天各 App 秒数 | 同上 |
+| `hourglass` / `dayrail` / `periods` / `shichen` | 现在几点 | 本机时钟，不外求 |
+
+「AI」那一排用会话时间戳而不是看进程：进程一直在，人不在它也在；只有落到文件里的
+一条条记录能回答「这一小时干了多久」。
+
+**屏幕时间只读苹果自己那份记录**：`~/Library/Application Support/Knowledge/knowledgeC.db`
+里的 `/app/usage` 流。它是事件级的 —— App 一切到前台就落一条起止时间，所以切得再快也
+不会漏，而且带装之前的历史。每段区间做并集（同一时刻多个 App 只算一次），单段最长按
+6 小时截（防止 App 崩了留下一条跨天记录）。
+
+这个库在「完全磁盘访问」后面，所以要授权一次：
+
+- **一次就够**。签名固定用 `Moshan Local Code Signing`、路径固定 `~/Applications/Kindle 看板.app`、
+  开机自启走 `open -a` 拉起 bundle 本身，所以升级、重装都不会让系统重新问你；
+- 没授权时卡片不画一排零（那会让人以为今天真的没动电脑），而是写清「读不到」和该去哪里开；
+- 控制台顶部会出一条黄色提示条，点「打开设置」直接跳到「完全磁盘访问」并列定位到应用，
+  勾上即可，30 秒内自动检测到并生效。
 
 采集层有几条硬规则：每条有 TTL 缓存（`clock` 除外，时间不能缓存）；**任何一条失败
 只影响它自己那一块**（画成「！」并显示原因），绝不会整屏白掉；所有命令都有超时。
@@ -82,6 +145,10 @@
 - `dash-loop.sh`：每 20 秒 `wget` 一行 `/api/rev`（版本号 + 两个按钮的像素矩形）。
   版本号是「内容 hash + 时间桶 + 按钮几何」，所以改了模板、到了刷新时刻、或者
   按钮位置变了，设备都会自己拉新图 —— **不需要在电脑上点任何按钮**。600 秒兜底整刷。
+- **上屏波形**：平时 `eips -w du`（局部更新，只驱动变了的像素，屏不闪、不黑一下），
+  攒够 `FULL_EVERY`（默认 24 次 ≈ 半小时）才用 `gc16 -f` 全刷一次清残影；首帧与
+  点「刷新」也全刷（一个压开机残影，一个因为内容可能整屏重排）。老固件不认 `du`
+  时自动退回 `gc16 -f`，不会卡住不动。两个值都能在 `/mnt/us/kindle-dash/config.sh` 里改。
 - `touch-watch.sh`：读 `/dev/input/event*` 原始事件，命中矩形就回主页或重画。
   整屏是贴图、没有任何可点控件，所以「‹ 返回 / 刷新」是画在图里的，坐标由服务端
   在排版时精确算出并随版本号下发。
@@ -114,7 +181,7 @@ POST /api/quit                                退出服务（仅本机）
 需要 Rust（1.75+）。Windows 包可以在 mac 上交叉编译，不必去 Windows 机器。
 
 ```sh
-# macOS（产出 dist/*.dmg）
+# macOS（产出 dist/*.dmg，默认顺带静默装到本机并重启；--no-install 只打包）
 ./packaging/build-mac.sh
 
 # Windows（产出 dist/*-Setup-*.exe）
@@ -156,6 +223,9 @@ CSS px）推导，再乘 `w / 618` 等比放大，所以任意分辨率下版面
   Kindle 盘符的识别。
 - **真机触摸没验**（设备没插线）：`touch-watch.sh` 与按钮矩形下发是同一套协议，
   但还没有一次真实点击的记录。
+- **`du` 局部刷新没在真机上验**（设备离线）：本机只能确认脚本语法与回退分支，
+  真机表现（残影速度、老固件是否认 `du`）要等设备上线后看 `/tmp/kindle-dash.log`
+  里每帧的 `draw ok <波形>`。
 - macOS 包没有 Apple 公证，别人第一次打开必须右键→打开。
 
 ---
@@ -166,12 +236,14 @@ CSS px）推导，再乘 `w / 618` 等比放大，所以任意分辨率下版面
 src/main.rs      参数、数据目录、起服务、开浏览器
 src/httpd.rs     全部路由、出图缓存、插线探测与安装
 src/state.rs     state.json 读写与字段兜底
-src/collect.rs   七种采集器 + TTL 缓存
+src/collect.rs   十三种采集器 + TTL 缓存
+src/screen.rs    系统屏幕使用时间（读 knowledgeC.db，区间并集）
+src/aiuse.rs     AI 活跃分钟（扫本地会话记录尾部的时间戳）
 src/layout.rs    看板版式：block → 绘制指令 → 灰度像素 + 按钮矩形
 src/text.rs      字体度量、按宽换行、字形填充、箭头
 src/fonts.rs     找一套能显示中文的字体（含 PingFang 在 AssetsV2 里的探测）
 src/net.rs       局域网 IPv4 / Tailscale
-src/sysinfo.rs   电量、磁盘、内存、负载、运行时长（带超时的命令执行）
+src/sysinfo.rs   电量、磁盘（剩/共）、内存、系统繁忙、运行时长（带超时的命令执行）
 src/pngenc.rs    8-bit 灰度 PNG
 public/index.html  控制台（编译期内嵌进二进制）
 device/*.sh        装到 Kindle 上的脚本（同样内嵌）

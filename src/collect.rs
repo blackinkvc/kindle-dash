@@ -11,7 +11,9 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
+use crate::aiuse;
 use crate::net;
+use crate::screen;
 use crate::sysinfo;
 
 const WD: [&str; 7] = ["日", "一", "二", "三", "四", "五", "六"];
@@ -109,6 +111,14 @@ fn opt_usize(src: &J, k: &str, dft: usize) -> usize {
         .unwrap_or(dft)
 }
 
+fn opt_f64(src: &J, k: &str, dft: f64) -> f64 {
+    src.get("opt")
+        .and_then(|o| o.get(k))
+        .and_then(|x| x.as_f64())
+        .filter(|v| v.is_finite())
+        .unwrap_or(dft)
+}
+
 fn title(src: &J, dft: &str) -> String {
     let t = src.get("title").and_then(|x| x.as_str()).unwrap_or("");
     if t.is_empty() {
@@ -141,7 +151,7 @@ fn clock(src: &J) -> J {
     }
     json!({
         "kind": "clock",
-        "title": title(src, "现在"),
+        "title": title(src, "当前时间"),
         "big": hm,
         "sub": format!("{} · {}", week, date),
         "rows": rows,
@@ -174,14 +184,14 @@ fn system(src: &J) -> J {
             "battery" => "电量",
             "disk" => "磁盘",
             "mem" => "内存",
-            "load" => "负载",
+            "load" => "系统繁忙",
             "uptime" => "已运行",
             "ip" => "地址",
             other => other,
         };
         rows.push(json!([label, v]));
     }
-    json!({ "kind": "kv", "title": title(src, "本机"), "rows": rows })
+    json!({ "kind": "kv", "title": title(src, "本机状态"), "rows": rows })
 }
 
 fn list(src: &J) -> J {
@@ -205,7 +215,7 @@ fn list(src: &J) -> J {
     };
     json!({
         "kind": "list",
-        "title": title(src, "清单"),
+        "title": title(src, "待办清单"),
         "note": note,
         "items": items.into_iter().take(limit).collect::<Vec<_>>(),
     })
@@ -242,7 +252,7 @@ fn cmd(src: &J) -> J {
     }
     json!({
         "kind": "kv",
-        "title": title(src, "命令"),
+        "title": title(src, "命令输出"),
         "rows": kv_rows(&ls),
         "err": !ok,
     })
@@ -276,12 +286,12 @@ fn url(src: &J) -> J {
                     .collect(),
                 other => vec![json!(["", as_text(other)])],
             };
-            return json!({ "kind": "kv", "title": title(src, "接口"), "rows": rows });
+            return json!({ "kind": "kv", "title": title(src, "接口数据"), "rows": rows });
         }
     }
     json!({
         "kind": "kv",
-        "title": title(src, "内容"),
+        "title": title(src, "抓取结果"),
         "rows": kv_rows(&lines(&body, opt_usize(src, "lines", 6))),
     })
 }
@@ -302,10 +312,227 @@ fn file(src: &J) -> J {
     match std::fs::read_to_string(&p) {
         Ok(raw) => {
             let ls = lines(&raw, opt_usize(src, "lines", 8));
-            json!({ "kind": "kv", "title": title(src, "文件"), "rows": kv_rows(&ls) })
+            json!({ "kind": "kv", "title": title(src, "文件内容"), "rows": kv_rows(&ls) })
         }
         Err(e) => err_block(src, &format!("读不到：{}", e.kind())),
     }
+}
+
+
+// ---------------------------------------------------------------- 时间类卡片
+//
+// 「把中台那两张做进来，再抄几块记录一天时间流逝的卡」。这七块都用本机自己
+// 的数据，不联网、不问中台：
+//   · 屏幕时间与「我在干」→ 系统 knowledgeC.db（screen.rs）
+//   · 「AI 在干」→ 本地会话记录里的时间戳（aiuse.rs）
+//   · 沙漏 / 时间轨 / 周月年 / 十二时辰 → 就是现在几点几分，不需要外部数据
+//
+// 一条原则：数据读不到时把原因写在卡里（「要给完全磁盘访问」），
+// 而不是画一排零 —— 一排零会让人以为今天真的什么都没干。
+
+
+/// 「我在干」就取苹果自己那份屏幕时间（knowledgeC.db 的 /app/usage）。
+///
+/// 不自己采样：每 20 秒看一眼前台只能记住「那一瞬间」，切得快的一段会整段丢；
+/// 系统库是事件级的，App 一切前台就落一条，还带装上之前的历史。
+/// 代价是它躲在「完全磁盘访问」后面 —— 但只要签名和路径不变，授权一次就一直有效。
+fn human_today() -> (screen::Day, &'static str) {
+    (screen::today(false), "屏幕时间")
+}
+
+/// 今天过了多少秒、一天多少秒。DST 那两个小时不管：看板是给人看个大概。
+fn day_clock() -> (f64, f64) {
+    let t = Local::now();
+    let sod = t.hour() as f64 * 3600.0 + t.minute() as f64 * 60.0 + t.second() as f64;
+    (sod, 86400.0)
+}
+
+fn pct_of(x: f64, total: f64) -> f64 {
+    if total > 0.0 {
+        (x / total).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// 分小时：一天 24 个钟点，「AI 干了多久」和「我在电脑前多久」分两排。
+/// 两排而不是叠成一根：叠起来总量对了，可「谁在干」就看不见了 ——
+/// 这张卡存在的意义正是把这两件事分开。
+fn hours(src: &J) -> J {
+    let (sc, src_name) = human_today();
+    let ai = aiuse::today(false);
+    if !sc.ok && ai.total == 0 {
+        return err_block(src, &format!("{}；AI 那边今天也没有会话记录", sc.why));
+    }
+    let human: Vec<i64> = sc.hours.iter().map(|x| (x / 60.0).round() as i64).collect();
+    let ai_m: Vec<u16> = ai.minutes.to_vec();
+    let mut peak = 0usize;
+    for i in 0..24 {
+        let v = human[i] as i64 + ai_m[i] as i64;
+        let pv = human[peak] as i64 + ai_m[peak] as i64;
+        if v > pv {
+            peak = i;
+        }
+    }
+    json!({
+        "kind": "hours",
+        "title": title(src, "每小时活跃度"),
+        "note": if !sc.ok {
+            "只有 AI 那一排".to_string()
+        } else {
+            format!("今天 · {} 份会话", ai.files)
+        },
+        "peak": peak,
+        "ai": ai_m,
+        "human": human,
+        "ai_total": ai.total,
+        "human_total": (sc.total / 60.0).round() as i64,
+        "last": ai.last,
+        "ok": sc.ok,
+        "src": src_name,
+    })
+}
+
+/// 屏幕时间：每个软件分开，像手机上那份。
+fn screen_card(src: &J) -> J {
+    let (sc, src_name) = human_today();
+    let t = Local::now();
+    let want = opt_usize(src, "apps", 5);
+    let top: Vec<J> = sc
+        .apps
+        .iter()
+        .take(want)
+        .map(|(n, s)| json!([n, s.round() as i64]))
+        .collect();
+    let top_len = top.len();
+    json!({
+        "kind": "screen",
+        "title": title(src, "应用使用时长"),
+        "note": format!("{}月{}日", t.month(), t.day()),
+        "total": sc.total.round() as i64,
+        "apps": top,
+        "n_apps": sc.apps.len(),
+        "shown": top_len,
+        "yesterday": sc.yesterday.round() as i64,
+        "ok": sc.ok,
+        "src": src_name,
+        "why": sc.why,
+    })
+}
+
+/// 沙漏：上面剩多少沙，下面就漏了多少 —— 一天就是这一只沙漏。
+/// size 管大小（0.6–1.6，一屏塞多块时能压扁一点），style 管长相。
+fn hourglass(src: &J) -> J {
+    let (sod, day) = day_clock();
+    let pct = pct_of(sod, day);
+    let size = opt_f64(src, "size", 1.0).clamp(0.6, 1.6);
+    let style = {
+        let v = opt_str(src, "style");
+        if v.is_empty() {
+            "classic".to_string()
+        } else {
+            v
+        }
+    };
+    json!({
+        "kind": "hourglass",
+        "title": title(src, "今日沙漏"),
+        // 标题旁不再挂百分比：正文第一行就是「已过 99%」，同一个数写两遍
+        "note": "",
+        "pct": pct,
+        "gone": sod.round() as i64,
+        "left": (day - sod).round() as i64,
+        "size": size,
+        "style": style,
+    })
+}
+
+/// 今天走到哪：一条 24 小时的轨，指针是现在。
+/// 跟沙漏重复？不 —— 沙漏看「剩多少」，这条看「几点」，而且能一眼对上刻度。
+fn dayrail(src: &J) -> J {
+    let (sod, day) = day_clock();
+    let t = Local::now();
+    json!({
+        "kind": "dayrail",
+        "title": title(src, "当前时间轴"),
+        "note": format!("{:02}:{:02}", t.hour(), t.minute()),
+        "pct": pct_of(sod, day),
+        "gone": sod.round() as i64,
+        "left": (day - sod).round() as i64,
+        "hour": t.hour(),
+    })
+}
+
+/// 周 / 月 / 年：三条进度，都是「过了多少、还剩多少天」。
+fn periods(src: &J) -> J {
+    let t = Local::now();
+    let (sod, _) = day_clock();
+    let day = 86400.0;
+
+    // 本周：周一算头（跟日历 App 的默认一致）
+    let wd = t.weekday().num_days_from_monday() as f64;
+    let wp = (wd * day + sod) / (7.0 * day);
+    let wl = (7.0 * day - wd * day - sod) / day;
+
+    // 本月：先求这个月有多少天
+    let dim = {
+        let (y, m) = (t.year(), t.month());
+        let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+        match (NaiveDate::from_ymd_opt(ny, nm, 1), NaiveDate::from_ymd_opt(y, m, 1)) {
+            (Some(a), Some(b)) => (a - b).num_days() as f64,
+            _ => 30.0,
+        }
+    };
+    let mp = ((t.day() as f64 - 1.0) * day + sod) / (dim * day);
+    let ml = (dim * day - (t.day() as f64 - 1.0) * day - sod) / day;
+
+    // 本年
+    let diy = match NaiveDate::from_ymd_opt(t.year(), 12, 31) {
+        Some(d) => chrono::Datelike::ordinal(&d) as f64,
+        None => 365.0,
+    };
+    let doy = t.ordinal() as f64;
+    let yp = ((doy - 1.0) * day + sod) / (diy * day);
+    let yl = (diy * day - (doy - 1.0) * day - sod) / day;
+
+    let rows = vec![
+        json!(["本周", format!("{}/7", wd as i64 + 1), format!("剩 {} 天", wl.ceil() as i64), wp]),
+        json!(["本月", format!("{}/{}", t.day(), dim as i64), format!("剩 {} 天", ml.ceil() as i64), mp]),
+        json!(["本年", format!("{}/{}", doy as i64, diy as i64), format!("剩 {} 天", yl.ceil() as i64), yp]),
+    ];
+    json!({
+        "kind": "periods",
+        "title": title(src, "周期进度"),
+        "note": format!("{} 年", t.year()),
+        "rows": rows,
+    })
+}
+
+/// 十二时辰：中国人的钟点。一个时辰两小时，看得见「这一段还剩多少」。
+const SHICHEN: [&str; 12] = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"];
+
+fn shichen(src: &J) -> J {
+    let t = Local::now();
+    let idx = ((t.hour() as usize + 1) / 2) % 12;
+    let start = (idx * 2 + 23) % 24;
+    let end = (start + 2) % 24;
+    let into = ((t.hour() as i64 - start as i64 + 24) % 24) as f64 * 3600.0
+        + t.minute() as f64 * 60.0
+        + t.second() as f64;
+    let span = 7200.0;
+    let next = (idx + 1) % 12;
+    json!({
+        "kind": "shichen",
+        "title": title(src, "十二时辰"),
+        "note": "十二时辰",
+        "big": format!("{}时", SHICHEN[idx]),
+        "idx": idx,
+        "span": format!("{:02}:00–{:02}:00", start, end),
+        "next": format!("{}时 {:02}:00", SHICHEN[next], end),
+        "pct": pct_of(into, span),
+        "left": (span - into).round() as i64,
+        "into": into.round() as i64,
+    })
 }
 
 // ---------------------------------------------------------------- 调度
@@ -346,6 +573,12 @@ fn collect_one(src: &J, force: bool) -> J {
         "cmd" => cmd(src),
         "url" => url(src),
         "file" => file(src),
+        "hours" => hours(src),
+        "screen" => screen_card(src),
+        "hourglass" => hourglass(src),
+        "dayrail" => dayrail(src),
+        "periods" => periods(src),
+        "shichen" => shichen(src),
         other => err_block(src, &format!("未知来源类型：{}", other)),
     };
     v["id"] = json!(id);

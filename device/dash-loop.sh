@@ -20,6 +20,13 @@ IMG=/tmp/kindle-dash.png
 REVFILE=/tmp/kindle-dash.rev
 INTERVAL="${INTERVAL:-600}"
 POLL="${POLL:-20}"
+# 波形与全刷频率：
+#   du      = 局部更新，只驱动「变了的像素」，屏不闪、翻页也不黑一下。
+#   gc16 -f = 全灰阶 + 强制整屏刷新，清残影，但屏幕会闪一次。
+# 每分钟都整屏 gc16 闪一下，看一天眼睛受不了 —— 所以平时走 du，
+# 每 FULL_EVERY 次（约半小时）补一次 gc16 清残影；点「刷新」和第一帧也全刷。
+WAVE="${WAVE:-du}"
+FULL_EVERY="${FULL_EVERY:-24}"
 FLAG_STOP=/tmp/kindle-dash.stop
 # 图上的「刷新」被点时 touch-watch 立这个旗标：立刻重画一帧，不等下一轮轮询。
 REDRAW=/tmp/kindle-dash.redraw
@@ -131,11 +138,25 @@ draw() {
         fi
       fi
       mv "$IMG.new" "$IMG"
-      # gc16 = 全灰阶波形，配合 -f 强制整屏刷新，清残影。
-      # 关键：PNG 必须是设备原生分辨率（如 PW11 1236×1648）的 8-bit 灰度整屏图，从 (0,0) 整屏贴。
-      eips -w gc16 -g "$IMG" -x 0 -y 0 -f >/dev/null 2>&1
+      # 波形选择：平时 du（只刷变化像素、不闪），攒够 FULL_EVERY 次再 gc16 清残影。
+      # 首帧（DRAW_COUNT 从 FULL_EVERY 起）与点「刷新」（fresh=1）都走全刷：
+      # 一个是为了把开机残影压干净，一个是因为内容可能整屏重排。
+      DRAW_COUNT=$((DRAW_COUNT + 1))
+      if [ "$fresh" = "1" ] || [ "$DRAW_COUNT" -gt "$FULL_EVERY" ]; then
+        DRAW_COUNT=1
+        eips -w gc16 -g "$IMG" -x 0 -y 0 -f >/dev/null 2>&1
+        W_USED="gc16/full"
+      else
+        # `|| …gc16` 兜底：个别老固件的 eips 不认 du，静默失败会让屏卡住不动
+        if eips -w "$WAVE" -g "$IMG" -x 0 -y 0 >/dev/null 2>&1; then
+          W_USED="$WAVE"
+        else
+          eips -w gc16 -g "$IMG" -x 0 -y 0 -f >/dev/null 2>&1
+          W_USED="gc16/fallback"
+        fi
+      fi
       [ -n "$want_rev" ] && printf '%s' "$want_rev" > "$REVFILE"
-      echo "$(date '+%F %T') draw ok ${FB_W}x${FB_H} rev=[$want_rev] $url" >>/tmp/kindle-dash.log
+      echo "$(date '+%F %T') draw ok $W_USED ${FB_W}x${FB_H} rev=[$want_rev] $url" >>/tmp/kindle-dash.log
       return 0
     else
       rm -f "$IMG.new"
@@ -176,6 +197,9 @@ MY_HASH="$(self_hash "$SRC")"
 
 last_rev="$(cat "$REVFILE" 2>/dev/null | tr -d '\r\n')"
 elapsed=0
+# 从「已攒满」开始：第一帧一定走 gc16 全刷，把上一轮留下的残影压掉
+DRAW_COUNT="$FULL_EVERY"
+W_USED="—"
 
 # 启动先画一帧：不等版本号，脚本被点开就要有画面。
 draw "$last_rev" && elapsed=0

@@ -5,12 +5,14 @@
 // 光栅化用 tiny-skia，字形轮廓用 ttf-parser，编码用 png —— 全是纯 CPU 的 Rust。
 // 所以安装包就是这一个二进制，双击即跑，装机不需要任何运行时。
 
+mod aiuse;
 mod collect;
 mod fonts;
 mod httpd;
 mod layout;
 mod net;
 mod pngenc;
+mod screen;
 mod state;
 mod sysinfo;
 mod text;
@@ -27,7 +29,7 @@ fn data_dir() -> PathBuf {
     #[cfg(target_os = "macos")]
     {
         let home = std::env::var("HOME").unwrap_or_default();
-        PathBuf::from(home).join("Library/Application Support/KindleDashboard/data")
+        PathBuf::from(home).join("Library/Application Support/kindle-dash/data")
     }
     #[cfg(windows)]
     {
@@ -38,6 +40,28 @@ fn data_dir() -> PathBuf {
     {
         let home = std::env::var("HOME").unwrap_or_default();
         PathBuf::from(home).join(".local/share/kindle-dash/data")
+    }
+}
+
+/// 端口上是不是已经有一个「看板」在应答。
+fn already_running(port: u16) -> bool {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    let Ok(mut s) = TcpStream::connect_timeout(
+        &format!("127.0.0.1:{}", port).parse().unwrap_or_else(|_| "127.0.0.1:1".parse().unwrap()),
+        std::time::Duration::from_millis(400),
+    ) else {
+        return false;
+    };
+    let _ = s.set_read_timeout(Some(std::time::Duration::from_millis(800)));
+    let req = format!("GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n");
+    if s.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = [0u8; 256];
+    match s.read(&mut buf) {
+        Ok(n) if n > 0 => String::from_utf8_lossy(&buf[..n]).contains("200"),
+        _ => false,
     }
 }
 
@@ -111,8 +135,18 @@ fn main() {
     let server = match Server::http(("0.0.0.0", port)) {
         Ok(s) => s,
         Err(e) => {
+            // 端口被占，先看是不是「自己」已经在跑（开机自启的那份）。
+            // 是的话就别报错退出，直接把控制台打开 —— 双击图标应该永远有反应，
+            // 而不是弹一句「端口起不来」让用户去猜。
+            if already_running(port) {
+                println!("已经有一份在跑（端口 {}），直接打开控制台。", port);
+                if open {
+                    open_browser(&format!("http://127.0.0.1:{}/console", port));
+                }
+                return;
+            }
             eprintln!("端口 {} 起不来：{}", port, e);
-            eprintln!("可能有另一个看板进程在跑；用 --port 换一个端口。");
+            eprintln!("可能有别的程序占着；用 --port 换一个端口。");
             std::process::exit(3);
         }
     };

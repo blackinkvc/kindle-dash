@@ -112,8 +112,26 @@ body.win .main{height:calc(100vh - 46px)}
 .item .in{width:56px;flex:none}
 .blankhint{color:var(--faint);font-size:11.5px;padding:8px 2px}
 
-.addbar{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line2);flex-wrap:wrap}
-.addbar button{font-size:11.5px;padding:4px 9px;color:var(--dim)}
+.addbar{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line2);flex-wrap:wrap;align-items:center}
+/* 未添加：虚线描边 + 浅字，看着是「一个空位」，点一下才变成卡 */
+.addbar button{
+  font-size:11.5px;padding:4px 9px;color:var(--faint);
+  display:inline-flex;align-items:center;gap:5px;
+  border-style:dashed;border-color:#dedbd2;background:transparent;
+}
+.addbar button:hover{border-style:solid;border-color:#cfcbc0;background:#fafaf8;color:var(--ink)}
+/* 已添加：实底 + 绿点 + 深字 —— 跟上面那条虚线在余光里就能分开，不用逐个读字 */
+.addbar button.has{
+  border-style:solid;border-color:var(--line);background:#ecebe6;color:var(--ink);
+}
+.addbar button.has:hover{background:#e5e3dc;border-color:#cfcbc0}
+.addbar button.has .dot{width:6px;height:6px;background:var(--ok);box-shadow:0 0 0 1px rgba(47,125,79,.18)}
+.addbar button b{font-weight:500;color:var(--dim);font-variant-numeric:tabular-nums;margin-left:1px}
+.addbar .seplabel{
+  flex-basis:100%;font-size:10.5px;color:var(--faint);
+  letter-spacing:.4px;margin:1px 0 -3px 2px;
+}
+.addbar .seplabel::after{content:'';display:block}
 
 .set{border-top:1px solid var(--line2);padding:11px 14px;display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
 .set .f{display:flex;align-items:center;gap:7px}
@@ -178,6 +196,18 @@ body.win .main{height:calc(100vh - 46px)}
 .pick .c .a{font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);word-break:break-all}
 .pick .c .d{font-size:10.5px;color:var(--faint);margin-top:5px}
 .tip{background:#fbf7ea;border:1px solid #eee2c4;border-radius:8px;padding:9px 11px;font-size:11.5px;color:#6b5520;line-height:1.7;margin:10px 0}
+
+/* 屏幕时间权限条：只在「库在、但读不出来」时出现，不打扰正常使用 */
+.permbar{display:none;align-items:center;gap:10px;padding:9px 16px;font-size:12.5px;
+  background:#fff7e6;border-bottom:1px solid #f0dcb0;color:#6b4e00}
+.permbar.on{display:flex}
+.permbar b{font-weight:600}
+.permbar .spacer{flex:1}
+.permbar code{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;
+  background:#fff;border:1px solid #e6d6ae;border-radius:4px;padding:1px 5px}
+.permbar button{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid #d9b86a;
+  background:#fff;color:#6b4e00;cursor:pointer}
+.permbar button:hover{background:#fffdf7}
 </style>
 </head>
 <body>
@@ -190,6 +220,16 @@ body.win .main{height:calc(100vh - 46px)}
   </div>
   <div class="chip"><span class="dot" id="devDot"></span><span id="devText">设备离线</span></div>
   <button class="ghost" id="wzBtn">使用引导</button>
+</div>
+
+
+<div class="permbar" id="permBar">
+  <b>屏幕时间读不到。</b>
+  <span>系统库在，只差给它「完全磁盘访问」——<b>只需一次</b>，升级应用不会掉。</span>
+  <span class="spacer"></span>
+  <code id="permPath"></code>
+  <button id="permOpen">打开设置</button>
+  <button id="permCheck">已开启，重新检测</button>
 </div>
 
 <div class="main">
@@ -223,7 +263,7 @@ body.win .main{height:calc(100vh - 46px)}
     <div class="set">
       <div class="f"><label>刷新</label><input type="number" id="setRefresh" min="10" max="3600"><span class="hint">秒</span></div>
       <div class="f"><label>字号</label><input type="number" id="setBase" min="16" max="64"><span class="hint">px</span></div>
-      <div class="f"><label>全刷</label><input type="number" id="setFlash" min="0" max="600"><span class="hint">ms</span></div>
+      <div class="f" style="grid-column:1/-1;align-items:flex-start"><label>刷新方式</label><span class="hint" style="line-height:1.6">平时走局部刷新（只驱动变了的像素，屏不闪），每 30 分钟补一次全刷清残影。要改频率，在设备上改 config.sh 的 FULL_EVERY。</span></div>
       <div class="f"><label>页宽</label><input type="number" id="setWidth" min="320" max="1200"><span class="hint">px</span></div>
       <div class="note" id="setNote"></div>
     </div>
@@ -262,8 +302,16 @@ let saveTimer = null;
 let dirty = false;
 let dev = {};
 
-const KIND_LABEL = { clock:'时间', list:'清单', system:'本机', text:'文字', cmd:'命令', url:'网址', file:'文件' };
-const KIND_ORDER = ['clock', 'list', 'system', 'text', 'cmd', 'url', 'file'];
+const KIND_LABEL = {
+  clock:'当前时间', hours:'每小时活跃度', screen:'应用使用时长', hourglass:'今日沙漏',
+  dayrail:'当前时间轴', periods:'周期进度', shichen:'十二时辰',
+  list:'待办清单', system:'本机状态', text:'文字块', cmd:'命令输出', url:'网络数据', file:'文件内容'
+};
+// 前三组：时间这几张不看外部配置，加进去就有数（屏幕时间要系统授权）
+const KIND_ORDER = [
+  'clock', 'hours', 'screen', 'hourglass', 'dayrail', 'periods', 'shichen',
+  'list', 'system', 'text', 'cmd', 'url', 'file'
+];
 
 function toast(msg) {
   const t = $('#toast');
@@ -316,12 +364,16 @@ async function save() {
 function srcItem(s, i) {
   const open = s._open ? ' open' : '';
   const off = s.on === false ? ' off' : '';
+  // 类型徽章只在「标题被改过」时出现：标题本来就叫「每小时活跃度」的卡，
+  // 右边再挂一个同样的灰胶囊，等于一行字写两遍。改过标题的才需要它说明这是什么卡。
+  const kname = KIND_LABEL[s.kind] || s.kind;
+  const badge = !s.title || s.title === kname ? '' : `<span class="kind" title="卡片类型">${kname}</span>`;
   return `<div class="src${open}${off}" data-id="${esc(s.id)}">
     <div class="srch">
       <span class="grip">⋮⋮</span>
       <input type="checkbox" data-act="on" ${s.on === false ? '' : 'checked'} title="显示/隐藏">
       <input class="ttl" type="text" data-act="title" value="${esc(s.title || '')}" placeholder="标题">
-      <span class="kind">${KIND_LABEL[s.kind] || s.kind}</span>
+      ${badge}
       <button class="icon" data-act="up" title="上移">↑</button>
       <button class="icon" data-act="down" title="下移">↓</button>
       <button class="icon" data-act="del" title="删除">✕</button>
@@ -353,9 +405,32 @@ function bodyFor(s) {
   }
   if (s.kind === 'system') {
     const parts = o.parts || ['battery', 'disk', 'mem', 'load'];
-    const opt = [['battery', '电量'], ['disk', '磁盘'], ['mem', '内存'], ['load', '负载'], ['uptime', '运行时长'], ['ip', '本机地址']];
+    const opt = [['battery', '电量'], ['disk', '磁盘'], ['mem', '内存'], ['load', '系统繁忙'], ['uptime', '运行时长'], ['ip', '本机地址']];
     return `<div class="row"><label>显示</label><span class="hint">${opt.map(([k, n]) =>
-      `<label style="margin-right:10px"><input type="checkbox" data-act="part" data-part="${k}" ${parts.includes(k) ? 'checked' : ''}> ${n}</label>`).join('')}</span></div>`;
+      `<label style="margin-right:10px"><input type="checkbox" data-act="part" data-part="${k}" ${parts.includes(k) ? 'checked' : ''}> ${n}</label>`).join('')}</span></div>
+      <div class="row"><span class="hint">「系统繁忙」原来是「负载」：最近 1 分钟平均有多少个任务在排队等 CPU，跟核数比才有意义 —— 比核数少算轻，超过就是超载。磁盘写的是「剩多少 / 共多少」。</span></div>`;
+  }
+  if (s.kind === 'hours') {
+    return `<div class="row"><label>来源</label><span class="hint">上一行 AI 数本地 agent 会话记录（~/.workbuddy、~/.claude、~/.codex）；下一行「人」数系统屏幕使用时间。</span></div>
+      <div class="row"><span class="hint">24 个格子 = 24 小时，每格满格是 60 分钟，越黑那一小时越满。没干活的钟点也有格子（浅灰），没到的钟点近乎空白。</span></div>`;
+  }
+  if (s.kind === 'screen') {
+    return `<div class="row"><label>条数</label><input class="in" type="number" data-act="apps" value="${esc(o.apps || 5)}" style="width:56px"><span class="hint">只列用得最多的前几个</span></div>
+      <div class="row"><span class="hint">数据来自系统 knowledgeC.db。读不到时给「Kindle 看板」开「完全磁盘访问」：系统设置 · 隐私与安全性 · 完全磁盘访问。</span></div>`;
+  }
+  if (s.kind === 'hourglass') {
+    const sz = Number(o.size || 1);
+    const st = o.style || 'classic';
+    const styles = [['classic', '古典'], ['minimal', '简洁'], ['tech', '科技'], ['gothic', '哥特'], ['real', '拟真']];
+    return `<div class="row"><label>大小</label><input type="range" min="0.6" max="1.6" step="0.1" data-act="hg-size" value="${sz}" style="flex:1"><span class="hint" data-hgsize>${sz.toFixed(1)}×</span></div>
+      <div class="row"><label>风格</label><span class="hint">点一下立刻换，不用保存</span></div>
+      <div class="pick" style="grid-template-columns:repeat(5,1fr);gap:6px">
+        ${styles.map(([k, n]) => `<div class="c${st === k ? ' sel' : ''}" data-act="hg-style" data-v="${k}" style="padding:7px 3px;text-align:center"><div class="n" style="font-size:11.5px">${n}</div></div>`).join('')}
+      </div>
+      <div class="row"><span class="hint">一屏塞得多就调到 0.8，想让它当主角就 1.4。</span></div>`;
+  }
+  if (s.kind === 'dayrail' || s.kind === 'periods' || s.kind === 'shichen') {
+    return `<div class="row"><span class="hint">这张卡只跟当前时间有关，加进去就有内容，不用配。</span></div>`;
   }
   if (s.kind === 'text') {
     return `<textarea data-act="text" placeholder="写点什么">${esc(o.text || '')}</textarea>`;
@@ -384,14 +459,31 @@ function renderSources() {
 }
 
 function renderAdd() {
-  $('#addBar').innerHTML = KIND_ORDER.map((k) =>
-    `<button data-add="${k}">+ ${KIND_LABEL[k]}</button>`).join('');
+  // 添加条一条排开十几种卡，原来全是一个样子，光看字分不出「这已经在看板上了」
+  // 还是「这个还没有」。所以：已有的做实底 + 绿点（右上角数字是该类型已有几张），
+  // 没添加的留虚线圈。已有的照样能点 —— 同一个类型常常要两张（比如两个清单）。
+  const cnt = {};
+  S.sources.forEach((s) => { cnt[s.kind] = (cnt[s.kind] || 0) + 1; });
+  const parts = [];
+  const has = [], rest = [];
+  KIND_ORDER.forEach((k) => ((cnt[k] || 0) > 0 ? has : rest).push(k));
+  // 已有的排前面：找「还想再加一张」的时候眼睛不用扫全表
+  const cell = (k) => {
+    const n = cnt[k] || 0;
+    if (!n) return `<button data-add="${k}" title="还没添加，点一下加到看板">+ ${KIND_LABEL[k]}</button>`;
+    return `<button class="has" data-add="${k}" title="已在看板（${n} 张），点一下再加一张"><span class="dot"></span>${KIND_LABEL[k]}${n > 1 ? `<b>${n}</b>` : ''}</button>`;
+  };
+  if (has.length) {
+    parts.push(has.map(cell).join(''));
+    if (rest.length) parts.push('<span class="seplabel">可添加</span>');
+  }
+  if (rest.length) parts.push(rest.map(cell).join(''));
+  $('#addBar').innerHTML = parts.join('');
 }
 
 function renderSettings() {
   $('#setRefresh').value = S.refresh;
   $('#setBase').value = S.base;
-  $('#setFlash').value = S.flash;
   $('#setWidth').value = S.width;
   const m = Math.max(1, Math.round(S.refresh / 60));
   $('#setNote').textContent = '设备每 20 秒问一次版本号，' + m + ' 分钟内必刷一次；改完内容不用点同步。';
@@ -406,7 +498,9 @@ function renderAll() {
 
 // ---------------------------------------------------------------- 编辑事件
 $('#srcList').addEventListener('click', (e) => {
-  const btn = e.target.closest('button');
+  // 风格选择用的是 .pick .c（div），不是 button —— 只找 button 的话点它会被
+  // 当成「点空白处」去展开/收起，风格永远换不掉
+  const btn = e.target.closest('button, .pick .c[data-act]');
   const host = e.target.closest('.src');
   if (!host) return;
   const s = S.sources.find((x) => x.id === host.dataset.id);
@@ -423,13 +517,17 @@ $('#srcList').addEventListener('click', (e) => {
   if (act === 'up') { if (idx > 0) { S.sources.splice(idx, 1); S.sources.splice(idx - 1, 0, s); } }
   else if (act === 'down') { if (idx < S.sources.length - 1) { S.sources.splice(idx, 1); S.sources.splice(idx + 1, 0, s); } }
   else if (act === 'del') { if (!confirm('删掉「' + (s.title || '这一条') + '」？')) return; S.sources.splice(idx, 1); }
+  else if (act === 'hg-style') { s.opt.style = btn.dataset.v; s._open = true; }
   else if (act === 'cd-add') { s.opt.countdown = s.opt.countdown || []; s.opt.countdown.push({ label: '', date: '' }); s._open = true; }
   else if (act === 'cd-del') { s.opt.countdown.splice(Number(btn.closest('[data-cd]').dataset.cd), 1); }
   else if (act === 'it-add') { s.items = s.items || []; s.items.push({ t: '', done: false, n: '' }); s._open = true; }
   else if (act === 'it-del') { s.items.splice(Number(btn.closest('[data-it]').dataset.it), 1); }
   else return;
   markDirty();
+  // 增删卡之后添加条也要重算：「已有 / 可添加」两组会变，只刷列表的话，
+  // 刚删掉的卡在下面还挂着实心胶囊，看着像没删掉。
   renderSources();
+  renderAdd();
   setTimeout(() => {
     // 展开后把光标放到刚加的那一行，省一次点击
     const host2 = document.querySelector('.src[data-id="' + s.id + '"]');
@@ -457,6 +555,14 @@ $('#srcList').addEventListener('input', (e) => {
   else if (act === 'path') s.opt.path = e.target.value;
   else if (act === 'path-file') s.opt.path = e.target.value;
   else if (act === 'lines') s.opt.lines = Number(e.target.value) || 6;
+  else if (act === 'hg-size') {
+    s.opt.size = Number(e.target.value);
+    const lb = e.target.parentElement.querySelector('[data-hgsize]');
+    if (lb) lb.textContent = Number(e.target.value).toFixed(1) + '×';
+  }
+  else if (act === 'apps') {
+    s.opt.apps = Math.max(1, Math.min(12, Number(e.target.value) || 5));
+  }
   else if (act === 'part') {
     const parts = new Set(s.opt.parts || []);
     if (e.target.checked) parts.add(e.target.dataset.part); else parts.delete(e.target.dataset.part);
@@ -482,15 +588,20 @@ $('#addBar').addEventListener('click', (e) => {
   if (k === 'list') s.items = [{ t: '', done: false, n: '' }];
   if (k === 'system') s.opt = { parts: ['battery', 'disk'] };
   if (k === 'clock') s.opt = { countdown: [] };
+  if (k === 'screen') s.opt = { apps: 5 };
+  if (k === 'hourglass') s.opt = { size: 1.2, style: 'classic' };
+  // 文字块卡默认不写标题：卡上就只有那段话，顶上多一行等于白占版面。要标题自己填。
+  if (k === 'text') s.title = '';
   s._open = true;
   S.sources.push(s);
   markDirty();
   renderSources();
+  renderAdd();
   const host = document.querySelector('.src[data-id="' + s.id + '"]');
   if (host) { host.scrollIntoView({ block: 'nearest' }); const inp = host.querySelector('.srcb input, .srcb textarea'); if (inp) inp.focus(); }
 });
 
-['setRefresh', 'setBase', 'setFlash', 'setWidth'].forEach((id) => {
+['setRefresh', 'setBase', 'setWidth'].forEach((id) => {
   $('#' + id).addEventListener('input', (e) => {
     const k = id.slice(3).toLowerCase();
     S[k] = Number(e.target.value);
@@ -509,7 +620,18 @@ function previewSoon(delay) {
   prevTimer = setTimeout(preview, delay == null ? 700 : delay);
 }
 
-function preview(force) {
+let lastRev = '';
+async function preview(force) {
+  // 先问版本号：内容没变就不重新拉整图。原来每 8 秒无脑换一次 <img>，
+  // 浏览器每次都要解一张 1246×1648 的图，白烧 CPU 还闪。
+  if (!force) {
+    try {
+      const r = await api('/api/rev?w=1236&h=1648');
+      const rev = String(r).trim().split(' ')[0];
+      if (rev && rev === lastRev && $('#stage img')) return;
+      lastRev = rev;
+    } catch (e) { /* 问不到就照旧出图 */ }
+  }
   const stage = $('#stage');
   const img = new Image();
   img.onload = () => {
@@ -523,7 +645,7 @@ function preview(force) {
     if (!stage.querySelector('.ph')) stage.innerHTML = '<div class="ph">出图失败。看数据目录里的 log.txt。</div>';
     $('#prevAt').textContent = '失败';
   };
-  img.src = '/screen.png?preview=1&w=1236&h=1648&_=' + Date.now() + (force ? '&fresh=1' : '');
+  img.src = '/screen.png?preview=1&w=1236&h=1648' + (force ? '&fresh=1&_=' + Date.now() : '');
 }
 $('#repaintBtn').onclick = async () => { await api('/api/repaint?w=1236&h=1648'); preview(true); };
 
@@ -566,6 +688,34 @@ async function refreshDev() {
 }
 
 setInterval(refreshDev, 5000);
+
+async function refreshPerm() {
+  try {
+    const r = await api('/api/perm');
+    const sc = r.screen || {};
+    const bar = $('#permBar');
+    if (!bar) return;
+    const need = !sc.ok && sc.dbExists;
+    bar.classList.toggle('on', need);
+    const p = $('#permPath');
+    if (p) p.textContent = r.app || '';
+    if (need && p) p.title = '把它拖进「完全磁盘访问」列表，或点「打开设置」后点 + 选它';
+  } catch (e) {}
+}
+setInterval(refreshPerm, 30000);
+refreshPerm();
+$('#permOpen') && $('#permOpen').addEventListener('click', async () => {
+  await api('/api/perm/open', { method: 'POST' });
+  toast('已打开「完全磁盘访问」设置；把 Kindle 看板拖进去，勾上即可');
+});
+$('#permCheck') && $('#permCheck').addEventListener('click', async () => {
+  await refreshPerm();
+  const r = await api('/api/blocks?force=1').catch(() => null);
+  const sc = (await api('/api/perm')).screen || {};
+  if (sc.ok) { toast('已生效：屏幕时间有数了'); preview(); }
+  else toast('还是读不到。确认列表里是「Kindle 看板」并且开关已打开');
+});
+
 setInterval(refreshNet, 30000);
 refreshNet();
 refreshDev();
@@ -691,9 +841,15 @@ function buildWizard() {
         <div class="kvbox">
           <div class="l"><span>出图引擎</span><span>${env.shots ? (env.screenshotEngine || '正常') : '未就绪'}</span></div>
           <div class="l"><span>灰度出图</span><span>内置编码 · 无外部依赖</span></div>
+          <div class="l"><span>屏幕时间</span><span>${
+            env.perm && env.perm.screen
+              ? (env.perm.screen.ok ? '苹果屏幕记录 · 已读取' : esc(env.perm.screen.why))
+              : '正在检测'
+          }</span></div>
           <div class="l"><span>Tailscale</span><span>${ts.ok ? '已连接 · ' + esc(ts.ip) : esc(ts.why || '未开启')}</span></div>
           <div class="l"><span>局域网地址</span><span>${n.lan[0] ? esc(n.lan[0].url) : '没连 WiFi'}</span></div>
         </div>
+        <div class="tip">屏幕时间读的是苹果自己的屏幕使用记录（knowledgeC.db 的 /app/usage 流），事件级、含历史。它在「完全磁盘访问」后面，<b>授权一次就永久有效</b>——签名和路径固定，升级不会重置。</div>
         ${ts.ok ? '' : '<div class="tip">没开 Tailscale 也能用：只要 Kindle 和这台电脑在同一个 WiFi 下。开了 Tailscale 才能在外面用。</div>'}`;
     },
     test: async () => (await api('/api/env')).shots,

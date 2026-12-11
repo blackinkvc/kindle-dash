@@ -160,6 +160,38 @@ fn num_get(q: &HashMap<String, String>, k: &str) -> Option<i64> {
     q.get(k).and_then(|v| v.trim().parse::<f64>().ok()).map(|v| v.round() as i64)
 }
 
+/// 应用自己的 .app 路径（在 bundle 里跑才能反推出来；直接跑二进制就没有）。
+fn bundle_path() -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    let mut p = exe.clone();
+    for _ in 0..4 {
+        p = p.parent()?.to_path_buf();
+        if p.extension().and_then(|e| e.to_str()) == Some("app") {
+            return Some(p.to_string_lossy().to_string());
+        }
+    }
+    Some(exe.parent()?.to_string_lossy().to_string())
+}
+
+/// 屏幕时间这块的真实状态：读得到 / 读不到的原因 / 库在哪 / 只差一个授权。
+fn perm_json() -> J {
+    let d = crate::screen::today(true);
+    let db = crate::screen::db_path();
+    json!({
+        "screen": {
+            "ok": d.ok,
+            "why": d.why,
+            "db": db.to_string_lossy(),
+            "dbExists": db.exists(),
+            // 库在、却读不出来 —— 那就只差「完全磁盘访问」这一件事
+            "needsFda": db.exists() && !d.ok,
+            "total": d.total.round() as i64,
+        },
+        "app": bundle_path(),
+        "kind": "system-screen-time（苹果自己的屏幕使用记录，非自采集）",
+    })
+}
+
 fn geometry(q: &HashMap<String, String>) -> (u32, u32) {
     let pick = |k: &str, lo: i64, hi: i64, dft: u32| -> u32 {
         match num_get(q, k) {
@@ -243,11 +275,12 @@ fn render_png(app: &Arc<App>, w: u32, h: u32, fresh: bool) -> Result<Arc<Vec<u8>
         return Err("PNG 编码失败".into());
     }
     app.log(&format!(
-        "render {}x{} {}ms {}KB",
+        "render {}x{} {}ms {}KB 缩放{:.2}",
         w,
         h,
         t0.elapsed().as_millis(),
-        png.len() / 1024
+        png.len() / 1024,
+        r.scale
     ));
 
     app.nav.lock().unwrap().insert(key.clone(), (r.back, r.reload));
@@ -673,8 +706,47 @@ fn route(app: &Arc<App>, mut req: tiny_http::Request) {
                 "stateFile": app.file().to_string_lossy(),
                 "refresh": st.get("refresh").cloned().unwrap_or(json!(60)),
                 "firstRun": app.store.first_run(),
+                // 屏幕时间读不读得到、为什么读不到，一次说清
+                "perm": perm_json(),
             });
             send_text(req, 200, &body.to_string(), "application/json");
+            return;
+        }
+
+        // 屏幕时间的授权状态：控制台拿它决定显示「正常」还是「去开一次」
+        "/api/perm" => {
+            send_text(req, 200, &perm_json().to_string(), "application/json");
+            return;
+        }
+        // 直接把「完全磁盘访问」的设置页开出来，并顺带在 Finder 里定位到应用本身，
+        // 省掉「去系统设置里翻三层 + 自己找应用」这一段
+        "/api/perm/open" => {
+            if req.method() == &Method::Post {
+                let app_path = bundle_path();
+                let panes = [
+                    "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles",
+                    "x-apple.preference.security?Privacy_AllFiles",
+                ];
+                let mut opened = false;
+                for pane in panes {
+                    let st = std::process::Command::new("/usr/bin/open").arg(pane).status();
+                    if matches!(st, Ok(s) if s.success()) {
+                        opened = true;
+                        break;
+                    }
+                }
+                if let Some(a) = app_path {
+                    let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(&a).spawn();
+                }
+                send_text(
+                    req,
+                    200,
+                    &json!({ "ok": opened }).to_string(),
+                    "application/json",
+                );
+                return;
+            }
+            send_text(req, 405, "POST only", "text/plain; charset=utf-8");
             return;
         }
 

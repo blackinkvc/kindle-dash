@@ -3,8 +3,14 @@
 #
 # 不用 electron-builder / tauri-cli 这类打包器：产物就是一个二进制加一个 plist，
 # 自己拼 .app 比装一整套构建工具链快得多，也看得见每一步在干什么。
+#
+# 打完默认就装到本机并重启（--no-install 可跳过）：本机这份永远等于最新构建，
+# 不会出现「代码改了、桌面上跑的还是上周那个」。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+INSTALL=1
+for a in "$@"; do case "$a" in --no-install) INSTALL=0 ;; esac; done
 
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 echo "== 构建 Kindle 看板 ${VERSION}（release）"
@@ -50,3 +56,8 @@ echo
 echo "完成："
 ls -lh dist/*.dmg | awk '{print "  " $5, $9}'
 echo "  $APP"
+
+if [ "$INSTALL" = "1" ]; then
+  echo
+  bash packaging/install-mac.sh
+fi
