@@ -423,7 +423,12 @@ fn screen_card(src: &J) -> J {
 /// 沙漏：上面剩多少沙，下面就漏了多少 —— 一天就是这一只沙漏。
 /// size 管大小（0.6–1.6，一屏塞多块时能压扁一点），style 管长相。
 fn hourglass(src: &J) -> J {
-    let (sod, day) = day_clock();
+    let (mut sod, day) = day_clock();
+    // 调试钩子：KD_HG_PCT=0.66 把「已过」钉在任意刻度，用来检查各个沙量下
+    // 的形状（沙堆会不会撑破玻璃、漏到瓶外）。不设这个变量就不生效。
+    if let Some(v) = std::env::var("KD_HG_PCT").ok().and_then(|x| x.parse::<f64>().ok()) {
+        sod = day * v.clamp(0.0, 1.0);
+    }
     let pct = pct_of(sod, day);
     let size = opt_f64(src, "size", 1.0).clamp(0.6, 1.6);
     let style = {

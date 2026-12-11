@@ -729,64 +729,90 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
                 let neck = y0 + gh * 0.5;
                 let hw = gw * 0.5;
 
-                // 沙面宽度必须取「那一高度上的瓶宽」，不能拿比例硬乘 ——
-                // 锥形瓶在脖子处是 0 宽、在两端最宽。写错这一行，满沙的下半瓶
-                // 就变成一个黑方块，整只沙漏立刻不像沙漏。
-                // 沙面按「时间比例 = 高度比例」走，不用体积口径（三次方）。
-                // 体积口径虽然物理上更对（圆锥上部容积大），但「已过 66%」时
-                // 会把沙面压到 87% 高度、只剩脖子边一小撮，看着就是沙早漏光了。
-                // 沙漏这里要的是「还剩多少时间」的直觉，不是流体力学。
-                let rem = 1.0 - pct;
-                let ys = neck - rem * (neck - y0);
-                let half_s = hw * rem;
-                let ys2 = y1 - pct * (y1 - neck);
-                let half_b = hw * (1.0 - pct);
+                // 玻璃内壁：上瓶 t=0 在顶端、t=1 在脖子；下瓶 t=0 在脖子、t=1 在底。
+                // inward 是收腰系数（0 = 直锥）。**轮廓和沙堆必须共用这一个函数**：
+                // 上一版轮廓走贝塞尔弧、沙堆走直锥，弧线在腰处往里收、直锥不收，
+                // 沙子的上沿就从玻璃两侧撑了出去 —— 看着就是「沙子掉到瓶子外面」。
+                let inward = match style.as_str() {
+                    "minimal" | "tech" | "gothic" => 0.0,
+                    _ => 0.16,
+                };
+                let pinch = |t: f32| -> f32 {
+                    let t = t.clamp(0.0, 1.0);
+                    1.0 - inward * (std::f32::consts::PI * t).sin()
+                };
+                let wall_up = |t: f32| -> f32 {
+                    let t = t.clamp(0.0, 1.0);
+                    hw * (1.0 - t) * pinch(t)
+                };
+                let wall_dn = |t: f32| -> f32 {
+                    let t = t.clamp(0.0, 1.0);
+                    hw * t * pinch(t)
+                };
+
+                // 沙量：时间比例直接当高度比例，不做体积换算（三次方口径会把
+                // 「已过 66%」压到脖子边只剩一撮，读起来像早漏光了）。
+                // 下瓶沙堆：堆高 = 漏下去的那一份，所以从瓶底往上长。
+                // 写成 neck + pct*… 就反了 —— 已过 4% 时下半瓶会是满的。
+                let ys2 = y1 - (y1 - neck) * pct;   // 下瓶沙堆顶
 
                 // 沙一律比玻璃内缩一道白边：满沙时轮廓还在，才看得出「玻璃里装着沙」
                 let inset = 2.2 * k;
-                let up_pts = vec![(cx - half_s, ys), (cx, neck - 1.2 * k), (cx + half_s, ys)];
-                let dn_pts = if style == "real" {
-                    // 拟真：沙堆顶中间塌一点，不是一刀切的平面
-                    let dip = (half_b * 0.10).min(3.0 * k);
-                    vec![
-                        (cx - half_b, ys2 + dip),
-                        (cx, ys2 + dip * 2.2),
-                        (cx + half_b, ys2 + dip),
-                        (x0 + gw - inset, y1 - inset),
-                        (x0 + inset, y1 - inset),
-                    ]
-                } else {
-                    // 顶点必须按一圈走（左上→右上→右下→左下）。原来写成
-                    // 「左上→右下→左下→右上」，是个自交的蝴蝶结，填充只盖住两块、
-                    // 中间留一道白缝，看着像沙漏破了、沙淌到了玻璃外面。
-                    vec![
-                        (cx - half_b, ys2),
-                        (cx + half_b, ys2),
-                        (x0 + gw - inset, y1 - inset),
-                        (x0 + inset, y1 - inset),
-                    ]
+                let ns = 14usize;
+
+                // 沙的两侧贴着玻璃内壁取样，随收腰一起弯。只在上下两端写顶点、
+                // 中间拉直线的话，弧形玻璃里沙子就会鼓出来（沙子不可能比瓶子宽）。
+                let up_pts: Vec<(f32, f32)> = {
+                    let mut v = Vec::with_capacity(ns * 2 + 2);
+                    for i in 0..=ns {
+                        let t = pct + (1.0 - pct) * i as f32 / ns as f32;
+                        v.push((cx - (wall_up(t) - inset).max(0.0), y0 + (neck - y0) * t));
+                    }
+                    for i in (0..=ns).rev() {
+                        let t = pct + (1.0 - pct) * i as f32 / ns as f32;
+                        v.push((cx + (wall_up(t) - inset).max(0.0), y0 + (neck - y0) * t));
+                    }
+                    v
+                };
+                let dn_t0 = 1.0 - pct; // 沙堆顶在参数 t 上的位置（t=0 脖子、t=1 瓶底）
+                let dn_pts: Vec<(f32, f32)> = {
+                    let mut v = Vec::with_capacity(ns * 2 + 2);
+                    for i in 0..=ns {
+                        let t = dn_t0 + (1.0 - dn_t0) * i as f32 / ns as f32;
+                        v.push((cx - (wall_dn(t) - inset).max(0.0), neck + (y1 - neck) * t));
+                    }
+                    for i in (0..=ns).rev() {
+                        let t = dn_t0 + (1.0 - dn_t0) * i as f32 / ns as f32;
+                        v.push((cx + (wall_dn(t) - inset).max(0.0), neck + (y1 - neck) * t));
+                    }
+                    v
                 };
 
                 let sand_up = if style == "minimal" { 140u8 } else { INK };
                 let sand_dn = if style == "minimal" { 118u8 } else { INK };
 
-                // 玻璃收腰：控制点决定胖瘦。inward 越大越像双曲面（真玻璃瓶），
-                // 0 就是两个直锥（数学沙漏）。
-                let glass = |up: bool, inward: f32, c: u8, sw: f32| -> Op {
-                    let (ta, tb) = if up { (y0, neck) } else { (y1, neck) };
-                    let dir = if up { 1.0 } else { -1.0 };
-                    let cy1 = ta + dir * gh * 0.16;
-                    let cy2 = tb - dir * gh * 0.20;
-                    Op::Curve {
-                        start: (x0, ta),
-                        segs: vec![
-                            ((x0 + gw * 0.10, cy1), (cx - hw * inward, cy2), (cx, tb)),
-                            ((cx + hw * inward, cy2), (x0 + gw - gw * 0.10, cy1), (x0 + gw, ta)),
-                        ],
-                        close: false,
-                        fill: None,
-                        stroke: Some((c, sw)),
+                // 玻璃轮廓：跟沙堆同一套采样点，描出来的壁一定把沙包在里面
+                let outline = |up: bool, c: u8, sw: f32| -> Op {
+                    let mut pts = Vec::with_capacity(ns * 2 + 2);
+                    for i in 0..=ns {
+                        let t = i as f32 / ns as f32;
+                        let (w, y) = if up {
+                            (wall_up(t), y0 + (neck - y0) * t)
+                        } else {
+                            (wall_dn(t), neck + (y1 - neck) * t)
+                        };
+                        pts.push((cx - w, y));
                     }
+                    for i in (0..=ns).rev() {
+                        let t = i as f32 / ns as f32;
+                        let (w, y) = if up {
+                            (wall_up(t), y0 + (neck - y0) * t)
+                        } else {
+                            (wall_dn(t), neck + (y1 - neck) * t)
+                        };
+                        pts.push((cx + w, y));
+                    }
+                    Op::Poly { pts, fill: None, stroke: Some((c, sw)) }
                 };
 
                 match style.as_str() {
@@ -796,13 +822,8 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
                         ctx.fill(x0 - 3.0 * k, y1 + 0.4 * k, gw + 6.0 * k, 2.0 * k, INK, 0.0);
                         ctx.ops.push(Op::Poly { pts: up_pts.clone(), fill: Some(sand_up), stroke: None });
                         ctx.ops.push(Op::Poly { pts: dn_pts.clone(), fill: Some(sand_dn), stroke: None });
-                        for (ta, tb) in [(y0, neck), (y1, neck)] {
-                            ctx.ops.push(Op::Poly {
-                                pts: vec![(x0, ta), (cx, tb), (x0 + gw, ta)],
-                                fill: None,
-                                stroke: Some((155, 1.1 * k)),
-                            });
-                        }
+                        ctx.ops.push(outline(true, 155, 1.1 * k));
+                        ctx.ops.push(outline(false, 155, 1.1 * k));
                         // 沙流：一根极细的线，多了就吵
                         ctx.fill(cx - 0.4 * k, neck, 0.8 * k, (ys2 - neck).max(0.0), 110, 0.0);
                     }
@@ -830,13 +851,8 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
                         ctx.ops.push(Op::Poly { pts: up_pts.clone(), fill: Some(INK), stroke: None });
                         ctx.ops.push(Op::Poly { pts: dn_pts.clone(), fill: Some(INK), stroke: None });
                         // 直线锥：科技感来自「直」，弧线反而像古典
-                        for (ta, tb) in [(y0, neck), (y1, neck)] {
-                            ctx.ops.push(Op::Poly {
-                                pts: vec![(x0, ta), (cx, tb), (x0 + gw, ta)],
-                                fill: None,
-                                stroke: Some((INK, 1.5 * k)),
-                            });
-                        }
+                        ctx.ops.push(outline(true, INK, 1.5 * k));
+                        ctx.ops.push(outline(false, INK, 1.5 * k));
                         // 腰部横杠：没有它，上瓶空线 + 下瓶黑锥就是两条交叉线，
                         // 看着像「X 加三角」而不是沙漏
                         ctx.fill(cx - 5.0 * k, neck - 0.9 * k, 10.0 * k, 1.8 * k, INK, 0.0);
@@ -892,13 +908,8 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
                         ctx.ops.push(Op::Poly { pts: up_pts.clone(), fill: Some(INK), stroke: None });
                         ctx.ops.push(Op::Poly { pts: dn_pts.clone(), fill: Some(INK), stroke: None });
                         // 瓶身用直线锥，窗框已经够繁，里面不能再加花
-                        for (ta, tb) in [(y0, neck), (y1, neck)] {
-                            ctx.ops.push(Op::Poly {
-                                pts: vec![(x0, ta), (cx, tb), (x0 + gw, ta)],
-                                fill: None,
-                                stroke: Some((INK, 1.4 * k)),
-                            });
-                        }
+                        ctx.ops.push(outline(true, INK, 1.4 * k));
+                        ctx.ops.push(outline(false, INK, 1.4 * k));
                         // 沙流：主柱 + 两侧飘丝
                         let fl = (ys2 - neck).max(0.0);
                         ctx.fill(cx - 0.8 * k, neck, 1.6 * k, fl, INK, 0.0);
@@ -934,8 +945,8 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
                             fill: None,
                             stroke: Some((212, 2.6 * k)),
                         });
-                        ctx.ops.push(glass(true, 0.14, INK, 2.3 * k));
-                        ctx.ops.push(glass(false, 0.14, INK, 2.3 * k));
+                        ctx.ops.push(outline(true, INK, 2.3 * k));
+                        ctx.ops.push(outline(false, INK, 2.3 * k));
                         // 沙流：中间实心粗，是「正在漏」最直白的表达
                         let fl = (ys2 - neck).max(0.0);
                         ctx.fill(cx - 1.2 * k, neck, 2.4 * k, fl, INK, 0.0);
@@ -951,8 +962,8 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
                         }
                         ctx.ops.push(Op::Poly { pts: up_pts.clone(), fill: Some(INK), stroke: None });
                         ctx.ops.push(Op::Poly { pts: dn_pts.clone(), fill: Some(INK), stroke: None });
-                        ctx.ops.push(glass(true, 0.13, INK, 2.0 * k));
-                        ctx.ops.push(glass(false, 0.13, INK, 2.0 * k));
+                        ctx.ops.push(outline(true, INK, 2.0 * k));
+                        ctx.ops.push(outline(false, INK, 2.0 * k));
                         // 轴帽：脖子处一个小圆头，古典沙漏就靠它认得出来
                         ctx.fill(cx - 3.6 * k, neck - 1.6 * k, 7.2 * k, 3.2 * k, INK, 1.6 * k);
                         let fl = (ys2 - neck).max(0.0);
