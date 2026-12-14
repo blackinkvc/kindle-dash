@@ -5,13 +5,16 @@
 变了就拉一张新图贴上屏。
 
 **没有 Electron，没有 WebView，没有 Playwright，没有 ImageMagick。** 排版、字形轮廓、
-光栅化、PNG 编码全部是 Rust 自己做的（`tiny-skia` + `ttf-parser` + `png`）。
+光栅化、PNG 编码、HTTP 服务全部是 Rust 自己做的（只剩光栅化 `tiny-skia`、字体解析
+`ttf-parser`、PNG 容器 `png`、JSON `serde_json`、时间 `chrono` 五个依赖）。
+
+**[官网 https://blackinkvc.github.io/kindle-dash/](https://blackinkvc.github.io/kindle-dash/) · [下载最新版](https://github.com/blackinkvc/kindle-dash/releases/latest) · [第三方声明](THIRD-PARTY.md)**
 
 ![看板实际出图](docs/screenshot.png)
 
 | | |
 |---|---|
-| 二进制 | 1.1 MB，无运行时依赖 |
+| 二进制 | 1.0 MB，无运行时依赖 |
 | 冷启动到能出图 | 约 40 ms |
 | 常驻内存 | 十几 MB |
 | 设备端 | 两个 shell 脚本，用 Kindle 自带的 `eips` 出图，不装任何软件 |
@@ -47,9 +50,13 @@ bash packaging/build-mac.sh      # 构建 + 静默安装 + 重启；加 --no-ins
 `~/Library/LaunchAgents/com.pamphile.kindle-dash.plist`，登录时自动在跑。
 以后每次改完代码跑一遍上面那条命令，本机这份就一定是最新的。
 
-**给别人（DMG）**：`dist/` 里出的 DMG 双击后把「Kindle 看板」拖进 Applications。
-没有 Apple 公证（要开发者账号），签名默认走 ad-hoc 或本机证书 —— 所以别人首次打开
-需要右键 → 打开一次。想省掉这一步只能自己拿 Developer ID 公证。
+**直接用（下载）**：[Releases](https://github.com/blackinkvc/kindle-dash/releases/latest) 里有 macOS DMG
+（Apple Silicon）。双击挂载、拖进 Applications 即可。没有 Apple 公证（要开发者账号），
+签名默认走 ad-hoc 或本机证书 —— 所以首次打开需要右键 → 打开一次。想省掉这一步只能
+自己拿 Developer ID 公证。Intel Mac 请从源码构建（`build-mac.sh` 里的产物名是 arm64）。
+
+**给别人（自己出的 DMG）**：`dist/Kindle看板-<版本>-arm64.dmg` 同上；对外分发时建议
+把资产名改成纯 ASCII（`kindle-dash-<版本>-macos-arm64.dmg`），中文名在 URL 里会被转义。
 
 **Windows**：`packaging/build-win.sh` 交叉编译出 `dist/*-Setup-*.exe`，双击装到
 `%LOCALAPPDATA%\KindleDashboard`，不需要管理员权限，桌面与开始菜单有快捷方式。
@@ -242,7 +249,7 @@ POST /api/quit                                退出服务（仅本机）
 | | Electron 版（已弃用） | 这一版 |
 |---|---|---|
 | 出图 | 隐藏 Chromium 窗口 `capturePage` | Rust 自己排版 + `tiny-skia` 光栅化 |
-| 依赖 | 自带 Chromium（~100 MB） | 单二进制（1.1 MB），无运行时 |
+| 依赖 | 自带 Chromium（~100 MB） | 单二进制（1.0 MB），无运行时 |
 | 界面 | 应用内窗口 | 默认浏览器打开控制台 |
 | 排版 | CSS | `src/layout.rs`，数值从原样式表逐条搬过来 |
 | 字体 | Chromium 字体栈 | 系统中文黑体（PingFang / Hiragino / 微软雅黑） |
@@ -273,10 +280,19 @@ CSS px）推导，再乘 `w / 618` 等比放大，所以任意分辨率下版面
 
 ---
 
-## 八、许可
+## 八、许可与来源
 
-MIT（见 `LICENSE`）。字体、图标不随仓库分发：字体用系统自带的，`build/icon.png`
-是自己画的，可以随便换。
+代码 MIT（见 `LICENSE`）。字体用系统自带的、不随仓库分发；`build/icon.png` 自绘。
+
+二进制的第三方成分（5 个直接依赖 + 24 个传递依赖）全是 MIT/Apache-2.0/BSD 类宽松许可，
+逐条列在 [`THIRD-PARTY.md`](THIRD-PARTY.md)，包括怎么用 `cargo tree` 重新生成那张表。
+同一份文件里也写清了哪些东西**不是**本项目的东西：`eips`/`gc16`/`du`/`/mnt/us` 是
+Kindle 固件与内核的接口，`fb0/virtual_size` 报双倍高度是实测结论，`knowledgeC.db`
+的表结构用 `sqlite3 .schema` 就能看到，「设备定时拉图 + 版本号变了才换帧」是通用架构做法。
+
+致谢：Kindle 越狱社区（KUAL / KOReader 生态）长期公开的实践文档，`eips` 的波形语义与
+`/mnt/us` 路径都来自那里；`tiny-skia`（resvg 团队）与 `ttf-parser`（RazrFalcon）承担了
+最重的那部分。
 
 ---
 
@@ -295,10 +311,12 @@ src/fonts.rs     找一套能显示中文的字体（含 PingFang 在 AssetsV2 �
 src/net.rs       局域网 IPv4 / Tailscale
 src/sysinfo.rs   电量、磁盘（剩/共）、内存、系统繁忙、运行时长（带超时的命令执行）
 src/pngenc.rs    8-bit 灰度 PNG
+src/http.rs      自己写的 HTTP/1.x：accept、读头、按 Content-Length 收 body、回字节
 public/index.html  控制台（编译期内嵌进二进制）
 device/*.sh        装到 Kindle 上的脚本（同样内嵌）
 packaging/         .app / DMG / NSIS 安装器打包脚本
-docs/screenshot.png README 里那张图，可以用 --data-dir 起个临时实例重新出
+docs/              官网首页（GitHub Pages 从 docs/ 发布）+ README 用截图
+THIRD-PARTY.md     第三方 crate 与平台接口来源声明
 ```
 
 想加一种卡片：`src/collect.rs` 里加一个 `fn xxx(src: &J) -> J` 并在 `collect_all` 的

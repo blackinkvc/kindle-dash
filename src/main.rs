@@ -3,11 +3,13 @@
 // 一个进程干三件事：接 HTTP、按内容排版、把一屏渲成 8-bit 灰度 PNG。
 // 没有 Electron、没有 WebView、没有 Playwright、没有 ImageMagick：
 // 光栅化用 tiny-skia，字形轮廓用 ttf-parser，编码用 png —— 全是纯 CPU 的 Rust。
+// HTTP 这一层是自己写的（src/http.rs）：只要 accept / 读头 / 回字节。
 // 所以安装包就是这一个二进制，双击即跑，装机不需要任何运行时。
 
 mod aiuse;
 mod collect;
 mod fonts;
+mod http;
 mod httpd;
 mod layout;
 mod net;
@@ -20,7 +22,7 @@ mod text;
 use std::path::PathBuf;
 use std::process::Command;
 
-use tiny_http::Server;
+use crate::http::Server;
 
 fn data_dir() -> PathBuf {
     if let Ok(d) = std::env::var("KINDLE_DASH_DATA") {

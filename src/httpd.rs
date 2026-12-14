@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use tiny_http::{Header, Method, Response, Server};
+use crate::http::{Method, Server};
 
 use crate::collect;
 use crate::fonts::FontSet;
@@ -125,19 +125,11 @@ impl App {
     }
 }
 
-fn header(k: &str, v: &str) -> Header {
-    Header::from_bytes(k.as_bytes(), v.as_bytes()).unwrap()
+fn send(req: crate::http::Request, code: u16, body: Vec<u8>, mime: &str) {
+    req.respond(code, mime, &body);
 }
 
-fn send(req: tiny_http::Request, code: u16, body: Vec<u8>, mime: &str) {
-    let resp = Response::from_data(body)
-        .with_status_code(code)
-        .with_header(header("Content-Type", mime))
-        .with_header(header("Cache-Control", "no-store"));
-    let _ = req.respond(resp);
-}
-
-fn send_text(req: tiny_http::Request, code: u16, body: &str, mime: &str) {
+fn send_text(req: crate::http::Request, code: u16, body: &str, mime: &str) {
     send(req, code, body.as_bytes().to_vec(), mime);
 }
 
@@ -146,11 +138,7 @@ fn qs(url: &str) -> HashMap<String, String> {
     let mut m = HashMap::new();
     for kv in q.split('&').filter(|x| !x.is_empty()) {
         let (k, v) = kv.split_once('=').unwrap_or((kv, ""));
-        let dec = |s: &str| {
-            percent_encoding::percent_decode_str(&s.replace('+', " "))
-                .decode_utf8_lossy()
-                .to_string()
-        };
+        let dec = |s: &str| crate::http::pct_decode(s);
         m.insert(dec(k), dec(v));
     }
     m
@@ -464,22 +452,13 @@ fn install_to(app: &Arc<App>, mount: &str) -> J {
 
 // ---- 路由 -------------------------------------------------------------
 
-fn ua_of(req: &tiny_http::Request) -> String {
-    req.headers()
-        .iter()
-        .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case("user-agent"))
-        .map(|h| h.value.as_str().to_string())
-        .unwrap_or_default()
+fn ua_of(req: &crate::http::Request) -> String {
+    req.header("user-agent").unwrap_or("").to_string()
 }
 
-fn read_body(req: &mut tiny_http::Request) -> String {
-    let mut s = String::new();
-    let _ = req.as_reader().read_to_string(&mut s);
-    // 控制台的 state 最多几十 KB；比这大的一律截断，别让一个坏请求吃满内存
-    if s.len() > 2 * 1024 * 1024 {
-        s.truncate(2 * 1024 * 1024);
-    }
-    s
+/// body 在 http.rs 里按 Content-Length 一次读完并截断过，这里只做 UTF-8 解码。
+fn read_body(req: &crate::http::Request) -> String {
+    String::from_utf8_lossy(&req.body).into_owned()
 }
 
 fn screen_html(state: &J, blocks: &[J]) -> String {
@@ -555,15 +534,21 @@ fn esc(s: &str) -> String {
 }
 
 pub fn serve(app: Arc<App>, server: Server) {
-    for req in server.incoming_requests() {
-        let a = app.clone();
-        std::thread::spawn(move || route(&a, req));
+    loop {
+        match server.accept() {
+            Ok(req) => {
+                let a = app.clone();
+                std::thread::spawn(move || route(&a, req));
+            }
+            // 断在半路连接、超时的客户端都在这里：不是错误，继续等下一个
+            Err(_) => continue,
+        }
     }
 }
 
-fn route(app: &Arc<App>, mut req: tiny_http::Request) {
-    let url = req.url().to_string();
-    let path = url.split('?').next().unwrap_or("").to_string();
+fn route(app: &Arc<App>, req: crate::http::Request) {
+    let url = req.target.clone();
+    let path = req.path().to_string();
     let q = qs(&url);
 
     match path.as_str() {
@@ -667,18 +652,15 @@ fn route(app: &Arc<App>, mut req: tiny_http::Request) {
         }
 
         "/api/state" => {
-            if req.method() == &Method::Post {
+            if req.method == Method::Post {
                 // 只认 application/json：浏览器里任何一个网页都能向 127.0.0.1:8787 发
                 // 跨站表单（text/plain 那种算「简单请求」，不触发预检），一旦能写 state
                 // 就能加一张 cmd 卡 = 在我们这台机器上执行任意命令。要求 JSON 之后，
                 // 跨站请求必须先过 CORS 预检，而这里根本不答预检，于是被浏览器拦掉。
-                let is_json = {
-                    let hs = req.headers();
-                    hs.iter().any(|h| {
-                        h.field.equiv("Content-Type")
-                            && h.value.as_str().trim().to_ascii_lowercase().starts_with("application/json")
-                    })
-                };
+                let is_json = req
+                    .header("content-type")
+                    .map(|v| v.trim().to_ascii_lowercase().starts_with("application/json"))
+                    .unwrap_or(false);
                 if !is_json {
                     send_text(
                         req,
@@ -688,7 +670,7 @@ fn route(app: &Arc<App>, mut req: tiny_http::Request) {
                     );
                     return;
                 }
-                let body = read_body(&mut req);
+                let body = read_body(&req);
                 let v: J = match serde_json::from_str(&body) {
                     Ok(v) => v,
                     Err(_) => {
@@ -764,7 +746,7 @@ fn route(app: &Arc<App>, mut req: tiny_http::Request) {
         // 直接把「完全磁盘访问」的设置页开出来，并顺带在 Finder 里定位到应用本身，
         // 省掉「去系统设置里翻三层 + 自己找应用」这一段
         "/api/perm/open" => {
-            if req.method() == &Method::Post {
+            if req.method == Method::Post {
                 let app_path = bundle_path();
                 let panes = [
                     "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles",
@@ -825,7 +807,7 @@ fn route(app: &Arc<App>, mut req: tiny_http::Request) {
         }
 
         "/api/install" => {
-            let body = read_body(&mut req);
+            let body = read_body(&req);
             let d: J = serde_json::from_str(&body).unwrap_or(json!({}));
             let mounts = scan_mounts();
             let target = d
@@ -849,7 +831,7 @@ fn route(app: &Arc<App>, mut req: tiny_http::Request) {
         "/api/quit" => {
             // 没有 GUI 也就没有托盘菜单，用户得有个出口。
             // 只允许本机调用：局域网里别人不该能把你正在跑的服务关掉。
-            if req.method() != &Method::Post {
+            if req.method != Method::Post {
                 send_text(req, 405, "post only", "text/plain; charset=utf-8");
                 return;
             }

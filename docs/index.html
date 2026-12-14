@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kindle 看板 —— 把越狱 Kindle 当墨水屏副屏</title>
+<meta name="description" content="一个 1.0 MB 的本地服务，把越狱的 Kindle 变成桌面的墨水屏副屏。自己采集内容、自己排版、自己渲成 8-bit 灰度位图，没有 Electron、没有 WebView。">
+<meta name="theme-color" content="#faf9f6">
+<style>
+  :root{
+    --paper:#faf9f6; --card:#fffefb; --ink:#17171a; --soft:#6d6b66;
+    --line:#e2e0d8; --accent:#1f5f4f; --accent-soft:#e8f0ec; --code:#f1efe9;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --paper:#131413; --card:#191a19; --ink:#eeede8; --soft:#9a9992;
+           --line:#2b2c2a; --accent:#7fc0a9; --accent-soft:#1b2723; --code:#1e1f1e; }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-feature-settings:"tnum";
+  }
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:920px;margin:0 auto;padding:0 24px}
+  header{border-bottom:1px solid var(--line)}
+  .nav{display:flex;align-items:center;gap:20px;height:60px;font-size:14px}
+  .nav .brand{font-weight:600;letter-spacing:.2px}
+  .nav .sp{flex:1}
+  .nav a{color:var(--soft)}
+  .nav a:hover{color:var(--ink);text-decoration:none}
+  .hero{padding:56px 0 40px}
+  h1{font-size:clamp(28px,4.6vw,42px);line-height:1.25;margin:0 0 14px;letter-spacing:-.4px}
+  .lede{font-size:17px;color:var(--soft);margin:0 0 26px;max-width:46em}
+  .lede b{color:var(--ink);font-weight:600}
+  .cta{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:10px;
+       font-size:15px;font-weight:500;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+  .btn:hover{text-decoration:none;border-color:var(--soft)}
+  .btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .btn.primary:hover{opacity:.88}
+  .btn small{font-weight:400;color:inherit;opacity:.7;font-size:12px}
+  .hint{font-size:13px;color:var(--soft)}
+  .shot{margin:34px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+  .shot img{display:block;width:100%;height:auto}
+  .shot figcaption{font-size:12.5px;color:var(--soft);padding:10px 14px;border-top:1px solid var(--line)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:36px 0 0}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .stat .n{font-size:20px;font-weight:600;letter-spacing:-.2px}
+  .stat .l{font-size:12.5px;color:var(--soft);margin-top:2px}
+  section{padding:48px 0;border-top:1px solid var(--line)}
+  h2{font-size:20px;margin:0 0 6px;letter-spacing:-.2px}
+  .sub{color:var(--soft);font-size:14.5px;margin:0 0 26px}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+  .card h3{font-size:15px;margin:0 0 6px}
+  .card p{margin:0;font-size:14px;color:var(--soft)}
+  .steps{counter-reset:s;display:grid;gap:18px;margin:0;padding:0;list-style:none}
+  .steps li{position:relative;padding-left:38px}
+  .steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:0;
+    width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);
+    font-size:13px;font-weight:600;display:grid;place-items:center}
+  .steps strong{display:block;font-size:15px;margin-bottom:2px}
+  .steps span{font-size:14px;color:var(--soft)}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+  code{background:var(--code);padding:1.5px 6px;border-radius:5px}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;margin:10px 0 0}
+  pre code{background:none;padding:0}
+  .dl{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .dl .card{padding:22px}
+  .dl .card .btn{margin-top:14px}
+  .tag{font-size:12px;color:var(--accent);background:var(--accent-soft);border-radius:99px;padding:2px 9px;margin-left:6px}
+  footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--soft);font-size:13px}
+  footer .row{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+  footer .sp{flex:1}
+  @media (max-width:680px){
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .grid,.dl{grid-template-columns:1fr}
+    .hero{padding:40px 0 30px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <span class="brand">Kindle 看板</span>
+    <span class="sp"></span>
+    <a href="#features">特性</a>
+    <a href="#install">上手</a>
+    <a href="#download">下载</a>
+    <a href="https://github.com/blackinkvc/kindle-dash">GitHub</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="hero">
+    <h1>把越狱的 Kindle<br>变成桌面的墨水屏副屏</h1>
+    <p class="lede">一个 <b>1.0 MB</b> 的本地服务：自己采集内容、自己排版、自己渲成
+      8-bit 灰度位图，Kindle 每 20 秒问一次版本号，变了就拉一张新图贴上去。
+      <b>没有 Electron，没有 WebView，没有 Playwright，没有 ImageMagick。</b></p>
+
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/blackinkvc/kindle-dash/releases/latest/download/kindle-dash-macos-arm64.dmg">下载 macOS 版 <small>DMG · Apple Silicon</small></a>
+      <a class="btn" href="https://github.com/blackinkvc/kindle-dash">看源码</a>
+      <a class="btn" href="https://github.com/blackinkvc/kindle-dash#readme">读文档</a>
+    </div>
+    <p class="hint">MIT 许可 · 越狱 Kindle + 同一局域网即可 · 未做 Apple 公证，首次打开需右键 → 打开</p>
+
+    <figure class="shot">
+      <img src="screenshot.png" alt="看板实际渲染：当前时间、每小时活跃度热图、今日沙漏、当前时间轴、周期进度与待办清单" width="1248" height="1648">
+      <figcaption>屏上真实输出（1248×1648，8-bit 灰度 PNG）。排版、字形轮廓、抗锯齿、PNG 编码全部在 Rust 里做。</figcaption>
+    </figure>
+
+    <div class="stats">
+      <div class="stat"><div class="n">1.0 MB</div><div class="l">单二进制，无运行时</div></div>
+      <div class="stat"><div class="n">40 ms</div><div class="l">冷启动到出图</div></div>
+      <div class="stat"><div class="n">13 种</div><div class="l">内置内容卡</div></div>
+      <div class="stat"><div class="n">20 s</div><div class="l">设备自动拉新帧</div></div>
+    </div>
+  </div>
+
+  <section id="features">
+    <h2>它为什么值得装</h2>
+    <p class="sub">把「渲染」和「上屏」彻底分开：电脑只管像素，设备只负责贴图。</p>
+    <div class="grid">
+      <div class="card">
+        <h3>局部刷新，不黑屏闪</h3>
+        <p>平时走 <code>eips -w du</code>，只驱动变了的像素；攒够次数才 <code>gc16</code> 全刷清残影。老固件不认 <code>du</code> 会自动退回全刷。</p>
+      </div>
+      <div class="card">
+        <h3>13 种卡，控制台里点出来</h3>
+        <p>当前时间、每小时活跃度热图、应用使用时长、今日沙漏、当前时间轴、周期进度、十二时辰、待办、文字块、命令输出、网络数据、文件内容、本机状态。</p>
+      </div>
+      <div class="card">
+        <h3>排版是纯算术</h3>
+        <p>以 618 CSS px 宽为设计基准，字号/行高/分隔线全部按比例推导。一屏放不下先整体缩，缩到 0.55 还不行才裁底部，并保证「返回/刷新」永远在屏上。</p>
+      </div>
+      <div class="card">
+        <h3>五种沙漏风格</h3>
+        <p>古典、简洁、科技、哥特、拟真。玻璃轮廓和沙堆共用同一个收腰剖面函数，所以沙永远在瓶子里 —— 这是修过两次的真 bug。</p>
+      </div>
+      <div class="card">
+        <h3>分辨率不写死</h3>
+        <p>设备自报 <code>fb0/virtual_size</code>，服务端按该尺寸排版。双缓冲把高度报成两倍的机型会被折半，不会出现「内容只有上半屏」。</p>
+      </div>
+      <div class="card">
+        <h3>只有局域网才连得上</h3>
+        <p>默认监听本机与局域网；<code>POST /api/state</code> 只收 <code>application/json</code>，浏览器里的网页无法跨站改配置。README 里有完整的安全说明。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>三步上手</h2>
+    <p class="sub">前提：一台越狱的 Kindle（这是唯一硬门槛）、Mac 或 Windows、两者在同一局域网。</p>
+    <ol class="steps">
+      <li><strong>装到电脑</strong><span>macOS 双击 DMG 拖进 Applications；或者自己从源码构建：</span>
+        <pre><code>git clone https://github.com/blackinkvc/kindle-dash.git
+cd kindle-dash
+bash packaging/build-mac.sh</code></pre>
+      </li>
+      <li><strong>插 USB，把设备端脚本装进 Kindle</strong><span>控制台右上角「使用引导」→ 第 4 步，扫到 Kindle 点「装到这台 Kindle」。只写两个 shell 脚本，不改固件。</span></li>
+      <li><strong>拔线，在 Kindle 图书馆点一次「Kindle看板」</strong><span>屏幕闪一次黑白全刷 = 第一帧到了。之后 20 秒内自己更新。</span></li>
+    </ol>
+    <p class="hint" style="margin-top:22px">用「应用使用时长」和热图下排「人」时，需要给 App「完全磁盘访问」（系统设置 → 隐私与安全性）。不给也能跑，只是那两处显示「读不到」。</p>
+  </section>
+
+  <section id="download">
+    <h2>下载</h2>
+    <p class="sub">安装包放在 GitHub Releases；源码与历史在同一仓库。</p>
+    <div class="dl">
+      <div class="card">
+        <h3>macOS <span class="tag">Apple Silicon</span></h3>
+        <p>DMG，拖进 Applications 即可。未公证，首次打开需右键 → 打开。Intel Mac 请从源码构建。</p>
+        <a class="btn primary" href="https://github.com/blackinkvc/kindle-dash/releases/latest/download/kindle-dash-macos-arm64.dmg">下载 DMG</a>
+      </div>
+      <div class="card">
+        <h3>Windows x64 <span class="tag">需自建</span></h3>
+        <p>安装器脚本在仓库里，但还没有在真实 Windows 上验证过，所以不提供预编译包。</p>
+        <a class="btn" href="https://github.com/blackinkvc/kindle-dash#readme">按 README 第五节构建</a>
+      </div>
+    </div>
+    <p class="hint" style="margin-top:18px">旧版本与更新说明：<a href="https://github.com/blackinkvc/kindle-dash/releases">Releases</a> · 第三方组件与许可证：<a href="https://github.com/blackinkvc/kindle-dash/blob/main/THIRD-PARTY.md">THIRD-PARTY.md</a></p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap row">
+    <span>© 2026 Pamphile0117 · MIT</span>
+    <span class="sp"></span>
+    <a href="https://github.com/blackinkvc/kindle-dash">源码</a>
+    <a href="https://github.com/blackinkvc/kindle-dash/blob/main/LICENSE">许可</a>
+    <a href="https://github.com/blackinkvc/kindle-dash/blob/main/THIRD-PARTY.md">第三方声明</a>
+    <a href="https://github.com/blackinkvc/kindle-dash/releases">版本</a>
+  </div>
+</footer>
+
+</body>
+</html>
