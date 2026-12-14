@@ -5,7 +5,7 @@ edition = "2021"
 description = "把越狱 Kindle 当墨水屏副屏：本地服务自己采集、自己排版、自己渲成 8-bit 灰度位图"
 license = "MIT"
 readme = "README.md"
-repository = "https://github.com/Pamphile0117/kindle-dash"
+repository = "https://github.com/blackinkvc/kindle-dash"
 keywords = ["kindle", "eink", "dashboard", "tiny-skia"]
 categories = ["command-line-utilities"]
 
