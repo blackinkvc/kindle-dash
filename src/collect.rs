@@ -501,9 +501,9 @@ fn periods(src: &J) -> J {
     let yl = (diy * day - (doy - 1.0) * day - sod) / day;
 
     let rows = vec![
-        json!(["本周", format!("{}/7", wd as i64 + 1), format!("剩 {} 天", wl.ceil() as i64), wp]),
-        json!(["本月", format!("{}/{}", t.day(), dim as i64), format!("剩 {} 天", ml.ceil() as i64), mp]),
-        json!(["本年", format!("{}/{}", doy as i64, diy as i64), format!("剩 {} 天", yl.ceil() as i64), yp]),
+        json!(["本周", format!("{}/7", wd as i64 + 1), format!("剩 {} 天", wl.floor() as i64), wp]),
+        json!(["本月", format!("{}/{}", t.day(), dim as i64), format!("剩 {} 天", ml.floor() as i64), mp]),
+        json!(["本年", format!("{}/{}", doy as i64, diy as i64), format!("剩 {} 天", yl.floor() as i64), yp]),
     ];
     json!({
         "kind": "periods",

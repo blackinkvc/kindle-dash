@@ -82,6 +82,7 @@ fn open_browser(url: &str) {
 
 fn main() {
     let mut port: u16 = 8787;
+    let mut host = String::from("0.0.0.0");
     let mut open = true;
     let mut dir: Option<PathBuf> = None;
 
@@ -92,6 +93,12 @@ fn main() {
             "--port" | "-p" => {
                 if let Some(v) = args.get(i + 1) {
                     port = v.parse().unwrap_or(port);
+                }
+                i += 2;
+            }
+            "--host" => {
+                if let Some(v) = args.get(i + 1) {
+                    host = v.clone();
                 }
                 i += 2;
             }
@@ -111,7 +118,7 @@ fn main() {
             }
             "--help" | "-h" => {
                 println!(
-                    "Kindle 看板 {}\n\n  --port <n>       端口（默认 8787）\n  --no-open        不自动打开浏览器\n  --data-dir <路径>  指定数据目录\n",
+                    "Kindle 看板 {}\n\n  --port <n>       端口（默认 8787）\n  --host <ip>      监听地址（默认 0.0.0.0，Kindle 要连就得是它）\n  --no-open        不自动打开浏览器\n  --data-dir <路径>  指定数据目录\n",
                     env!("CARGO_PKG_VERSION")
                 );
                 return;
@@ -132,7 +139,7 @@ fn main() {
         }
     };
 
-    let server = match Server::http(("0.0.0.0", port)) {
+    let server = match Server::http((host.as_str(), port)) {
         Ok(s) => s,
         Err(e) => {
             // 端口被占，先看是不是「自己」已经在跑（开机自启的那份）。

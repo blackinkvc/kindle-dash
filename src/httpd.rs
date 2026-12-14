@@ -668,6 +668,26 @@ fn route(app: &Arc<App>, mut req: tiny_http::Request) {
 
         "/api/state" => {
             if req.method() == &Method::Post {
+                // 只认 application/json：浏览器里任何一个网页都能向 127.0.0.1:8787 发
+                // 跨站表单（text/plain 那种算「简单请求」，不触发预检），一旦能写 state
+                // 就能加一张 cmd 卡 = 在我们这台机器上执行任意命令。要求 JSON 之后，
+                // 跨站请求必须先过 CORS 预检，而这里根本不答预检，于是被浏览器拦掉。
+                let is_json = {
+                    let hs = req.headers();
+                    hs.iter().any(|h| {
+                        h.field.equiv("Content-Type")
+                            && h.value.as_str().trim().to_ascii_lowercase().starts_with("application/json")
+                    })
+                };
+                if !is_json {
+                    send_text(
+                        req,
+                        415,
+                        "需要 Content-Type: application/json",
+                        "text/plain; charset=utf-8",
+                    );
+                    return;
+                }
                 let body = read_body(&mut req);
                 let v: J = match serde_json::from_str(&body) {
                     Ok(v) => v,

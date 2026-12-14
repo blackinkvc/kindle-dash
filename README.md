@@ -1,42 +1,59 @@
-# Kindle 看板（Rust 版）
+# Kindle 看板
 
-把一台越狱的 Kindle 当墨水屏副屏用：本地服务自己采集内容、自己排版、自己渲成
-一屏 8-bit 灰度位图，Kindle 每 20 秒问一次版本号，变了就拉一张新图贴上去。
+把一台**越狱的 Kindle** 当桌面的墨水屏副屏：Mac / Windows 上跑一个小服务，它自己
+采集内容、自己排版、自己光栅化成 8-bit 灰度 PNG；Kindle 每 20 秒问一次版本号，
+变了就拉一张新图贴上屏。
 
-**没有 Electron，没有 WebView，没有 Playwright，没有 ImageMagick。**
-排版、字形轮廓、光栅化、PNG 编码全部是 Rust 自己做的（`tiny-skia` + `ttf-parser` + `png`）。
+**没有 Electron，没有 WebView，没有 Playwright，没有 ImageMagick。** 排版、字形轮廓、
+光栅化、PNG 编码全部是 Rust 自己做的（`tiny-skia` + `ttf-parser` + `png`）。
 
-| 产物 | 大小 | 说明 |
-|---|---|---|
-| `dist/Kindle看板-0.4.1-arm64.dmg` | 1.0 MB | Mac：拖进 Applications |
-| `dist/Kindle看板-Setup-0.4.0.exe` | 0.9 MB | Windows x64：双击安装，带桌面与开始菜单快捷方式 |
-| `dist/Kindle 看板.app` | 1.1 MB | 未打包的 app（可直接运行） |
+![看板实际出图](docs/screenshot.png)
 
-作为对照：同一功能的 Electron 版是 100 MB / 88 MB，启动要 2–3 秒；这一版冷启动
-到能出图约 40 毫秒，常驻内存十几 MB。
+| | |
+|---|---|
+| 二进制 | 1.1 MB，无运行时依赖 |
+| 冷启动到能出图 | 约 40 ms |
+| 常驻内存 | 十几 MB |
+| 设备端 | 两个 shell 脚本，用 Kindle 自带的 `eips` 出图，不装任何软件 |
+
+作为对照：同一功能的 Electron 原型是 100 MB / 88 MB，启动要 2–3 秒。
+
+---
+
+## 零、需要什么
+
+1. **一台越狱的 Kindle** —— 这是唯一硬门槛，程序管不了。固件不认 `du` 波形时
+   会自动退回 `gc16` 全刷，不会卡住。
+2. **Mac（10.15+）或 Windows x64**，与 Kindle 在同一个局域网或 Tailscale 网段内。
+3. 想自己改代码才需要 Rust 1.75+ 和 Xcode 命令行工具（`xcode-select --install`）。
+
+**第一次运行要给的权限**（只有「应用使用时长」和热图下排「人」需要）：
+macOS 把 `~/Library/Application Support/Knowledge/knowledgeC.db` 列为受保护数据，
+要给本 App **完全磁盘访问**（系统设置 → 隐私与安全性 → 完全磁盘访问）。不给也能跑，
+只是那两处显示「读不到」。热图上排「AI」读的是本地 agent 会话记录的时间戳
+（`~/.claude`、`~/.codex`、`~/.workbuddy` 里 JSON 的 `"timestamp"`），不需要任何权限。
 
 ---
 
 ## 一、装与开
 
-**Mac（本机自己用，推荐）**：一条命令装好、起好、以后开机自己起来，全程不要密码、
-不弹任何授权框：
+**Mac**：一条命令构建 + 静默安装 + 立刻换成新版本，全程不要密码、不弹授权框：
 
 ```bash
-bash packaging/build-mac.sh      # 构建 + 静默安装 + 立刻重启成新版本
+bash packaging/build-mac.sh      # 构建 + 静默安装 + 重启；加 --no-install 只打包
 ```
 
 装到 `~/Applications/Kindle 看板.app`（用户目录，写它不需要管理员），同时装一个
 `~/Library/LaunchAgents/com.pamphile.kindle-dash.plist`，登录时自动在跑。
-以后每次改完代码跑一遍上面那条命令，本机这份就一定是最新的——构建脚本默认就会装，
-`--no-install` 才跳过。
+以后每次改完代码跑一遍上面那条命令，本机这份就一定是最新的。
 
-**给别人（DMG）**：双击 DMG，把「Kindle 看板」拖进 Applications。没做 Apple 公证
-（要开发者账号），签名用的是本机「Moshan Local Code Signing」证书而不是 ad-hoc，
-所以自己机器上不会报「已损坏」；别人首次打开可能要点一次右键 → 打开。
+**给别人（DMG）**：`dist/` 里出的 DMG 双击后把「Kindle 看板」拖进 Applications。
+没有 Apple 公证（要开发者账号），签名默认走 ad-hoc 或本机证书 —— 所以别人首次打开
+需要右键 → 打开一次。想省掉这一步只能自己拿 Developer ID 公证。
 
-**Windows**：双击 Setup，装到 `%LOCALAPPDATA%\KindleDashboard`，不需要管理员权限。
-装完桌面有快捷方式。
+**Windows**：`packaging/build-win.sh` 交叉编译出 `dist/*-Setup-*.exe`，双击装到
+`%LOCALAPPDATA%\KindleDashboard`，不需要管理员权限，桌面与开始菜单有快捷方式。
+这个分支**没有在真实 Windows 上跑过**（见第七节）。
 
 双击启动后会：起一个本地服务（默认 `0.0.0.0:8787`）→ 自动用默认浏览器打开控制台。
 **没有主窗口**，控制台就是浏览器里的那个页面。要退出，点控制台右下角「退出应用」。
@@ -179,6 +196,23 @@ POST /api/install                             把设备端脚本装到 Kindle
 POST /api/quit                                退出服务（仅本机）
 ```
 
+### 安全：它没有登录，别往公网放
+
+接口全部不需要密码，设计前提是「只有你自己的局域网 / Tailscale 能访问」。知道三件事
+就够判断风险：
+
+- **默认监听 `0.0.0.0:8787`**（不然 Kindle 连不上）。**不要做端口映射、不要暴露公网**。
+  把 8787 转发出去，等于把下面那条命令执行能力交给扫描器。只想本机自己用可以
+  `kindle-dash --host 127.0.0.1`，Kindle 就靠 USB 装脚本那条路走内网 IP。
+- **`POST /api/state` 能改整个配置，而 `cmd` 类型的卡就是以你的身份执行一条命令**
+  （Windows `cmd /C`，其他 `/bin/sh -c`）。谁能写 state，谁就能执行命令。不加 `cmd`
+  卡片就没有这条路；代码里删掉 `collect.rs` 的 `fn cmd` 更彻底。
+- 这一版起，`POST /api/state` **只接受 `Content-Type: application/json`**：浏览器里
+  任意网页向 `127.0.0.1:8787` 发跨站「简单请求」本来是不问就写的，现在会被 415 挡掉
+  （JSON 必须先过 CORS 预检，而本服务不答预检）。这是挡浏览器，不是挡本机上的程序。
+
+`/api/quit` 只认回环地址；`/api/install` 只会往你指定的挂载目录写文件。
+
 ---
 
 ## 五、自己构建
@@ -221,17 +255,28 @@ CSS px）推导，再乘 `w / 618` 等比放大，所以任意分辨率下版面
 
 ---
 
-## 七、还没验的事
+## 七、已知边界与没验的事
 
 - **Windows 版没有在真实 Windows 上跑过**（只有交叉编译通过 + 代码路径按平台分支写全）。
-  首次在 Windows 上运行时最可能出问题的是：PowerShell 取电量/内存的字段名、以及
-  Kindle 盘符的识别。
-- **真机触摸没验**（设备没插线）：`touch-watch.sh` 与按钮矩形下发是同一套协议，
-  但还没有一次真实点击的记录。
-- **`du` 局部刷新没在真机上验**（设备离线）：本机只能确认脚本语法与回退分支，
-  真机表现（残影速度、老固件是否认 `du`）要等设备上线后看 `/tmp/kindle-dash.log`
-  里每帧的 `draw ok <波形>`。
-- macOS 包没有 Apple 公证，别人第一次打开必须右键→打开。
+  首次在 Windows 上最可能出问题的是：PowerShell 取电量/内存的字段名、Kindle 盘符识别。
+- **真机触摸还没走通**：`touch-watch.sh` 与按钮矩形下发是同一套协议，脚本也已经装进
+  设备，但还没有一次「手指按下去、屏上换页」的成功记录 —— 这段依赖具体机型的
+  `/dev/input` 设备名与坐标缩放，是本项目最不确定的一环。
+- **`du` 局部刷新只在脚本层验过**（设备离线过一段时间）：真机表现（残影速度、老固件
+  是否认 `du`）要看 `/tmp/kindle-dash.log` 里每帧的 `draw ok <波形>`。
+- **字体只找 macOS / Windows 的系统字体**（PingFang / Hiragino / STHeiti / 微软雅黑）。
+  Linux 上会直接报「找不到可用的中文字体」退出；想跑就自己往 `src/fonts.rs` 的候选表
+  里加一条路径。
+- **整屏是位图，没有任何原生控件**：所谓「按钮」是画在图里的矩形，靠 `touch-watch.sh`
+  命中判定。系统弹的对话框（搜索框、广告）盖上来只能等下一次全刷擦掉。
+- macOS 包没做 Apple 公证，别人第一次打开必须右键 → 打开。
+
+---
+
+## 八、许可
+
+MIT（见 `LICENSE`）。字体、图标不随仓库分发：字体用系统自带的，`build/icon.png`
+是自己画的，可以随便换。
 
 ---
 
@@ -252,4 +297,10 @@ src/sysinfo.rs   电量、磁盘（剩/共）、内存、系统繁忙、运行�
 src/pngenc.rs    8-bit 灰度 PNG
 public/index.html  控制台（编译期内嵌进二进制）
 device/*.sh        装到 Kindle 上的脚本（同样内嵌）
+packaging/         .app / DMG / NSIS 安装器打包脚本
+docs/screenshot.png README 里那张图，可以用 --data-dir 起个临时实例重新出
 ```
+
+想加一种卡片：`src/collect.rs` 里加一个 `fn xxx(src: &J) -> J` 并在 `collect_all` 的
+`match` 里挂上名字，再在 `src/layout.rs` 的 `draw_block` 里给它画版式；控制台的
+`KIND_LABEL` 补个中文名，就能在「内容」底部的添加条里点出来。

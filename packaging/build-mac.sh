@@ -34,13 +34,22 @@ for s in 16 32 64 128 256 512; do
 done
 iconutil -c icns build/icon.iconset -o "$APP/Contents/Resources/icon.icns"
 
-# 有本地开发者证书就用它签（第一次打开不会被系统说成「已损坏」）；
-# 没有就退到 ad-hoc 签名。两者都不是公证，别人首次打开仍需右键→打开。
-if security find-identity -v -p codesigning 2>/dev/null | grep -q "Moshan Local Code Signing"; then
-  echo "== 签名（本地证书）"
-  codesign --force --deep --sign "Moshan Local Code Signing" "$APP" 2>/dev/null || true
+# 签名：优先用 $CODESIGN_ID，其次自动挑一把本机证书（名字里带 Local Code Signing
+# 或 Developer ID Application），都没有就 ad-hoc。ad-hoc 的问题不是打不开，而是每次
+# 构建签名都变，系统会把之前授过的权限（完全磁盘访问）当成「另一个 App」重新问一遍。
+#   CODESIGN_ID="Developer ID Application: Your Name (TEAMID)" ./packaging/build-mac.sh
+# 三种都不是公证，别人首次打开仍需右键 → 打开。
+SIGN_ID="${CODESIGN_ID:-}"
+if [ -z "$SIGN_ID" ]; then
+  SIGN_ID=$(security find-identity -v -p codesigning 2>/dev/null \
+            | sed -n 's/^[^"]*"\(.*\)".*/\1/p' \
+            | grep -E 'Local Code Signing|Developer ID Application' | head -1)
+fi
+if [ -n "$SIGN_ID" ]; then
+  echo "== 签名：${SIGN_ID}"
+  codesign --force --deep --sign "$SIGN_ID" "$APP" 2>/dev/null || true
 else
-  echo "== 签名（ad-hoc）"
+  echo "== 签名：ad-hoc（换 CODESIGN_ID 可避免每次授权）"
   codesign --force --deep -s - "$APP" 2>/dev/null || true
 fi
 
