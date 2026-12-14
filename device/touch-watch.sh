@@ -61,6 +61,22 @@ if [ -n "$SW" ] && [ -n "$SH" ] && [ "$SH" -gt "$((SW * 9 / 5))" ]; then
   SH=$((SH / 2))
 fi
 
+# ---------- 上报 ----------
+# 一进这里就先说一句话：服务端由此区分「监听没起来」和「起来了但没找到设备」。
+# 这两种故障的修法完全相反，而之前只有「找到设备」之后才发心跳，于是两者在
+# /api/device 里长得一模一样（alive=false、at=0），只能靠插线看 boot.log 猜。
+report() { wget -q -O /dev/null -T 5 "$BASE/api/touch?$1" 2>/dev/null; }
+report "hello=2&dev=boot&sw=$SW&sh=$SH&range=0&pid=$$&note=boot"
+
+# 把见过的输入设备名列出来（只留 URL 安全字符），找不到设备时随心跳一起上报，
+# 这样下一次不用插线就能看出这台机器到底有哪些 event 节点、各叫什么。
+list_names() {
+  for f in /sys/class/input/event*; do
+    n="$(cat "$f/device/name" 2>/dev/null | tr -cd 'A-Za-z0-9_.-' )"
+    [ -n "$n" ] && printf '%s,' "$n"
+  done
+}
+
 # ---------- 找触摸设备（等它出现，不急着退出） ----------
 find_touch() {
   # 第一轮：按名字认。关键词只能靠实测攒，漏一个就是「按了没反应」，
@@ -86,6 +102,18 @@ find_touch() {
     echo "/dev/input/$(basename "$f")|$n"
     return 0
   done
+  # 第三轮：sysfs 的名字全读不到（老内核把 name 放在别的节点下）时，直接看
+  # /dev/input。这台机器没有键盘，event* 基本就是「电源键 + 触摸」，而触摸
+  # 一般排在后面，所以取最后一个能读的，而不是第一个（第一个通常是电源键，
+  # 认错了会 alive=true 却永远点不中，比认不出来更难查）。
+  last=""
+  for f in /dev/input/event*; do
+    [ -r "$f" ] && last="$f"
+  done
+  if [ -n "$last" ]; then
+    echo "$last|?"
+    return 0
+  fi
   return 1
 }
 
@@ -100,12 +128,18 @@ while [ -z "$DEV" ]; do
   fi
   [ -n "$DEV" ] && break
   TRIES=$((TRIES + 1))
-  if [ "$TRIES" -ge 30 ]; then
-    log "5 分钟内没找到触摸设备（/dev/input/event*），返回/刷新不可用；看板照常显示"
-    exit 0
+  # 找不着也不退出：退出以后就再也不会有心跳，服务端只能看到「从没起过」。
+  # 每分钟把「见过的设备名」报一次，插着线也好、没插也好，都能从
+  # /api/device 的 note 里直接看出这台机器有哪些 event 节点。
+  if [ "$TRIES" -ge 12 ]; then
+    log "1 分钟没找到触摸设备；输入设备=$(list_names)"
+    report "hello=2&dev=none&sw=$SW&sh=$SH&range=0&note=noddev&names=$(list_names)"
+    TRIES=0
+    sleep 60
+    continue
   fi
-  [ "$TRIES" = "1" ] && log "还没看到触摸设备，每 10 秒再看一次"
-  sleep 10
+  [ "$TRIES" = "1" ] && log "还没看到触摸设备，每 5 秒再看一次"
+  sleep 5
 done
 log "监听 $DEV ($DEVNAME)"
 
@@ -132,11 +166,9 @@ fetch_rect() {
 
 fetch_rect || log "取按钮矩形失败（服务端没起？），先按无按钮处理"
 
-# 心跳：让服务端知道「监听在跑」。没有它，用户说点了没反应时，
-# 完全看不出是坐标不对还是进程根本没起 —— 这两种故障的处理方式完全不同。
-report() { wget -q -O /dev/null -T 5 "$BASE/api/touch?$1" 2>/dev/null; }
+# 正式心跳：设备认出来了，服务端的 alive 从这一刻起算「可点」。
 NAME_ENC="$(printf '%s' "$DEVNAME" | tr -d ' ' | sed 's/&/%26/g')"
-report "hello=1&dev=$DEV&devname=$NAME_ENC&sw=$SW&sh=$SH&range=0"
+report "hello=1&dev=$DEV&devname=$NAME_ENC&sw=$SW&sh=$SH&range=0&note=ok"
 
 # ---------- 坐标量程 ----------
 # 初始按「驱动直接给像素」。一旦观测到超出屏宽的坐标，就认定量程是 0..4095
@@ -147,7 +179,7 @@ learn_scale() {
   if [ "$TX" -gt $((SW + SW / 20)) ] || [ "$TY" -gt $((SH + SH / 20)) ]; then
     MX=4095; MY=4095
     log "坐标量程判定 0..4095（观测 $TX/$TY，屏 $SW/$SH）"
-    report "hello=1&dev=$DEV&devname=$NAME_ENC&sw=$SW&sh=$SH&range=4095"
+    report "hello=1&dev=$DEV&devname=$NAME_ENC&sw=$SW&sh=$SH&range=4095&note=r4095"
   fi
 }
 

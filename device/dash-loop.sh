@@ -66,14 +66,33 @@ SERIAL="$(cat /proc/usid 2>/dev/null | tr -d '\r\n')"
 # 单实例、脱离终端，挂了也只是触摸失效，看板照常翻。
 # （2026-12-12 记：touch-watch 的设备名匹配放宽过一次，所以这一版内容必须
 #   真的变，好让设备上的自我更新比对到差异、重启循环把新监听重拉一遍。）
+# Kindle 的 busybox 多半没有 setsid（那是 util-linux 的 applet），写死它就会
+# 「setsid: not found」然后监听压根没起来 —— 服务端 touch.alive 永远 false，
+# 而我们一直以为是「坐标不对」。所以先试 setsid，没有就退回普通 &：
+# 父进程是常驻循环，不会退，子进程被 init 接管即可，不需要会话脱离。
+spawn_bg() {
+  # $1 = 脚本  $2 = 日志文件；结果 pid 落 TW_PID（不放进 $( )，否则是子 shell 的 pid）
+  if command -v setsid >/dev/null 2>&1; then
+    setsid sh "$1" </dev/null >>"$2" 2>&1 &
+  else
+    sh "$1" </dev/null >>"$2" 2>&1 &
+  fi
+  TW_PID="$!"
+}
+
 start_touch_watch() {
   [ -f /mnt/us/kindle-dash/touch-watch.sh ] || return 0
   cp /mnt/us/kindle-dash/touch-watch.sh /tmp/kindle-touch-watch.sh 2>/dev/null || return 0
   [ -f /tmp/kindle-touch-watch.sh ] || return 0
+  # 停旧的：pid 文件优先（pkill 有的固件也没有），两条都失败不致命
+  if [ -f /tmp/kindle-touch-watch.pid ]; then
+    kill "$(cat /tmp/kindle-touch-watch.pid 2>/dev/null)" 2>/dev/null || true
+  fi
   pkill -f "/tmp/kindle-touch-watch\.sh" 2>/dev/null || true
   sleep 1
-  setsid sh /tmp/kindle-touch-watch.sh </dev/null >>/tmp/kindle-dash.log 2>&1 &
-  echo "$(date '+%F %T') touch-watch started" >>/tmp/kindle-dash.log
+  spawn_bg /tmp/kindle-touch-watch.sh /tmp/kindle-dash.log
+  echo "$TW_PID" > /tmp/kindle-touch-watch.pid 2>/dev/null
+  echo "$(date '+%F %T') touch-watch started pid=$TW_PID setsid=$(command -v setsid || echo none)" >>/tmp/kindle-dash.log
 }
 start_touch_watch
 

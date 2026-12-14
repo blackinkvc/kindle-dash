@@ -52,6 +52,9 @@ pub struct Touch {
     pub last_x: i64,
     pub last_y: i64,
     pub last_hit: String,
+    /// 设备端最近一次上报的「状态短句」：boot / ok / noddev names=… / r4095。
+    /// 触摸按钮没反应时，先看这一句就知道卡在「进程没起」还是「没认出设备」。
+    pub note: String,
 }
 
 pub struct App {
@@ -105,6 +108,7 @@ impl App {
                 last_x: 0,
                 last_y: 0,
                 last_hit: String::new(),
+                note: String::new(),
             }),
             logf: Mutex::new(logf),
         })
@@ -631,14 +635,24 @@ fn route(app: &Arc<App>, req: crate::http::Request) {
 
         "/api/touch" => {
             let n = |k: &str| num_get(&q, k).unwrap_or(0);
-            if q.get("hello").map(|v| v == "1").unwrap_or(false) {
+            let names = q.get("names").cloned().unwrap_or_default();
+            let mut note = q.get("note").cloned().unwrap_or_default();
+            if !names.is_empty() {
+                note = format!("{note} names={names}");
+            }
+            if q.contains_key("hello") {
                 let mut t = app.touch.lock().unwrap();
+                // 只要这个请求到了，就说明监听进程活着 —— 以前只在「找到设备」
+                // 那一步才发心跳，于是「没起」和「找不到设备」在服务端一模一样。
                 t.alive_at = now_ms();
                 t.dev = q.get("dev").cloned().unwrap_or_default();
                 t.sw = n("sw");
                 t.sh = n("sh");
                 t.range = q.get("range").cloned().unwrap_or_default();
-                app.log(&format!("touch 心跳 dev={} {}x{}", t.dev, t.sw, t.sh));
+                if note != t.note {
+                    app.log(&format!("touch {} dev={} {}x{}", note, t.dev, t.sw, t.sh));
+                    t.note = note;
+                }
             } else {
                 let mut t = app.touch.lock().unwrap();
                 t.last_at = now_ms();
@@ -789,7 +803,7 @@ fn route(app: &Arc<App>, req: crate::http::Request) {
                 "ever": { "pulled": p.at > 0 },
                 "touch": {
                     "alive": t.alive_at > 0 && (now_ms() - t.alive_at) < 300_000,
-                    "at": t.alive_at, "dev": t.dev, "sw": t.sw, "sh": t.sh, "range": t.range,
+                    "at": t.alive_at, "dev": t.dev, "sw": t.sw, "sh": t.sh, "range": t.range, "note": t.note,
                     "last": { "at": t.last_at, "x": t.last_x, "y": t.last_y, "hit": t.last_hit }
                 },
                 "rects": { "back": { "x": b.x, "y": b.y, "w": b.w, "h": b.h },

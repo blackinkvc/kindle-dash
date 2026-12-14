@@ -189,7 +189,7 @@ bash packaging/build-mac.sh      # 构建 + 静默安装 + 重启；加 --no-ins
 ```
 GET  /screen.png?w=&h=[&fresh=1][&preview=1]   整屏 8-bit 灰度 PNG
 GET  /api/rev?w=&h                            rev w h bx by bw bh rx ry rw rh
-GET  /api/touch?...                           上报触点 / hello=1 心跳
+GET  /api/touch?...                           上报触点 / 心跳（hello=1 认到设备，hello=2 进程在跑但还没认到）
 GET  /health
 GET  /console                                 控制台（人看）
 GET  /screen                                  HTML 版看板（人用浏览器看）
@@ -268,7 +268,12 @@ CSS px）推导，再乘 `w / 618` 等比放大，所以任意分辨率下版面
   首次在 Windows 上最可能出问题的是：PowerShell 取电量/内存的字段名、Kindle 盘符识别。
 - **真机触摸还没走通**：`touch-watch.sh` 与按钮矩形下发是同一套协议，脚本也已经装进
   设备，但还没有一次「手指按下去、屏上换页」的成功记录 —— 这段依赖具体机型的
-  `/dev/input` 设备名与坐标缩放，是本项目最不确定的一环。
+  `/dev/input` 设备名与坐标缩放，是本项目最不确定的一环。排查时先看 `/api/device`
+  里的 `touch.note`：`boot` = 进程起来了还在找设备、`noddev names=…` = 这台机器有哪些
+  event 节点（名字都列出来了）、`ok` = 认到了、`r4095` = 坐标是 0..4095 量程已自动换算。
+- **启动监听不能写死 `setsid`**：Kindle 的 busybox 多半没有它（`command -v` 为空），
+  写死会 `not found` 然后静默不起 —— `touch.alive` 永远 false，看起来像「坐标不对」。
+  现在先试 `setsid`，没有就普通 `&`（父进程是常驻循环，不需要会话脱离）。
 - **`du` 局部刷新只在脚本层验过**（设备离线过一段时间）：真机表现（残影速度、老固件
   是否认 `du`）要看 `/tmp/kindle-dash.log` 里每帧的 `draw ok <波形>`。
 - **字体只找 macOS / Windows 的系统字体**（PingFang / Hiragino / STHeiti / 微软雅黑）。
