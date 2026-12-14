@@ -1,14 +1,17 @@
-# crates.io 在部分网络下不通，走国内镜像（只影响本目录的构建）
-[source.crates-io]
-replace-with = "rsproxy-sparse"
-
-[source.rsproxy-sparse]
-registry = "sparse+https://rsproxy.cn/index/"
+# 只影响本目录的构建（不动全局 ~/.cargo/config.toml）
+#
+# crates.io 在部分网络（比如国内）下很慢或不通。需要镜像就把下面四行取消注释，
+# 地址可以换成任何一个 sparse 索引 —— 别把它当成项目的一部分。
+#
+# [source.crates-io]
+# replace-with = "rsproxy-sparse"
+# [source.rsproxy-sparse]
+# registry = "sparse+https://rsproxy.cn/index/"
 
 [net]
 git-fetch-with-cli = true
 
 [target.x86_64-pc-windows-gnu]
-# 交叉编译到 Windows：用 homebrew 的 mingw-w64 链接器
+# 在 macOS 上交叉编译 Windows 版：用 homebrew 的 mingw-w64 链接器
 linker = "x86_64-w64-mingw32-gcc"
 ar = "x86_64-w64-mingw32-ar"
