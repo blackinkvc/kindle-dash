@@ -4,7 +4,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef VER
-  !define VER "0.2.0"
+  !define VER "0.4.0"
 !endif
 
 !define APPNAME "Kindle 看板"

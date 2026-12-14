@@ -38,7 +38,12 @@ case "$SERVER" in
   *)             BASE="${SERVER%/*}" ;;
 esac
 
-log() { echo "$(date '+%F %T') touch: $*" >>"$LOG"; }
+log() {
+  echo "$(date '+%F %T') touch: $*" >>"$LOG"
+  # 同时落一份到 FAT32 分区：/tmp 在设备内部，插上 USB 也拿不到，
+  # 「按了没反应」只能靠这一份在电脑上看出卡在哪一步（找设备？心跳？）。
+  { echo "$(date '+%F %T') touch: $*" >>/mnt/us/kindle-dash/boot.log; } 2>/dev/null
+}
 
 # ---------- 屏幕尺寸（坐标量程缺省值） ----------
 SW=""; SH=""
@@ -49,17 +54,37 @@ if [ -f /sys/class/graphics/fb0/virtual_size ]; then
 fi
 [ -n "$SW" ] || SW=1236
 [ -n "$SH" ] || SH=1648
+# 双缓冲：和 dash-loop 一样，有的固件把 fb 的「高」报成面板高的两倍
+# （实测 1248×3296）。不折算的话，按钮矩形会按两倍高算出来（y≈3072），
+# 而手指在 1648 高的屏上点，坐标永远差一截 —— 表现就是「按了没反应」。
+if [ -n "$SW" ] && [ -n "$SH" ] && [ "$SH" -gt "$((SW * 9 / 5))" ]; then
+  SH=$((SH / 2))
+fi
 
 # ---------- 找触摸设备（等它出现，不急着退出） ----------
 find_touch() {
+  # 第一轮：按名字认。关键词只能靠实测攒，漏一个就是「按了没反应」，
+  # 所以宁可多列几个厂商前缀（cypress/atmel/goodix/focaltech/zforce/mxc）。
   for f in /sys/class/input/event*; do
     [ -r "$f/device/name" ] || continue
     n="$(cat "$f/device/name" 2>/dev/null | tr -d '\r\n')"
     case "$n" in
-      *ouch*|*ytt*|*Elan*|*elan*|*ynaptics*|*oodix*|*ft5*|*FT5*)
+      *ouch*|*ytt*|*Elan*|*elan*|*ynaptics*|*oodix*|*ft5*|*FT5*|*ts_ts*|*_ts|*zforce*|*mxc*|*gt9*|*atmel*|*ili2*|*sitronix*|*himax*)
         echo "/dev/input/$(basename "$f")|$n"
         return 0 ;;
     esac
+  done
+  # 第二轮：名字靠不住时反着来 —— 排除按键、电源键、耳机检测这些，
+  # 剩下的第一个 event 就是触摸屏。这台机器的设备名如果落在第一轮之外，
+  # 靠这一轮也能把按钮救回来。
+  for f in /sys/class/input/event*; do
+    [ -r "$f/device/name" ] || continue
+    n="$(cat "$f/device/name" 2>/dev/null | tr -d '\r\n')"
+    case "$n" in
+      *gpio*|*GPIO*|*button*|*Button*|*power*|*Power*|*jack*|*Jack*|*headset*|*Headset*|*Hall*|*hall*|*accel*|*Accel*|*magnet*|*Magnet*|*als*|*ALS*) continue ;;
+    esac
+    echo "/dev/input/$(basename "$f")|$n"
+    return 0
   done
   return 1
 }

@@ -64,6 +64,8 @@ SERIAL="$(cat /proc/usid 2>/dev/null | tr -d '\r\n')"
 # 结果就是图上两个按钮点了永远没反应（/api/device 里 touch.alive 一直是 false）。
 # 与其指望用户重新装一遍启动脚本，不如让循环自己把监听拉起来：
 # 单实例、脱离终端，挂了也只是触摸失效，看板照常翻。
+# （2026-12-12 记：touch-watch 的设备名匹配放宽过一次，所以这一版内容必须
+#   真的变，好让设备上的自我更新比对到差异、重启循环把新监听重拉一遍。）
 start_touch_watch() {
   [ -f /mnt/us/kindle-dash/touch-watch.sh ] || return 0
   cp /mnt/us/kindle-dash/touch-watch.sh /tmp/kindle-touch-watch.sh 2>/dev/null || return 0
