@@ -263,7 +263,8 @@ pub fn summary(dir: &Path, period: &str, offset: i32) -> J {
         d += CDur::days(1);
     }
 
-    let mut top: Vec<(String, i64)> = apps_all.into_iter().collect();
+    // 0 秒的 App（系统库里常见）不进榜：榜里挂着「0 分」只会让人怀疑数据坏了
+    let mut top: Vec<(String, i64)> = apps_all.into_iter().filter(|(_, s)| *s > 0).collect();
     top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     top.truncate(10);
 

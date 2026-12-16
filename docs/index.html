@@ -13,7 +13,7 @@
   }
   @media (prefers-color-scheme: dark){
     :root{ --paper:#131413; --card:#191a19; --ink:#eeede8; --soft:#9a9992;
-           --line:#2b2c2a; --accent:#7fc0a9; --accent-soft:#1b2723; --code:#1e1f1e; }
+           --line:#383936; --accent:#7fc0a9; --accent-soft:#1b2723; --code:#1e1f1e; }
   }
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%}
@@ -41,6 +41,7 @@
   .btn:hover{text-decoration:none;border-color:var(--soft)}
   .btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
   .btn.primary:hover{opacity:.88}
+  @media (prefers-color-scheme: dark){ .btn.primary{background:var(--accent);border-color:var(--accent);color:#0b1512} }
   .btn small{font-weight:400;color:inherit;opacity:.7;font-size:12px}
   .hint{font-size:13px;color:var(--soft)}
   .shot{margin:34px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
@@ -57,16 +58,16 @@
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
   .card h3{font-size:15px;margin:0 0 6px}
   .card p{margin:0;font-size:14px;color:var(--soft)}
-  .steps{counter-reset:s;display:grid;gap:18px;margin:0;padding:0;list-style:none}
-  .steps li{position:relative;padding-left:38px}
+  .steps{counter-reset:s;display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin:0;padding:0;list-style:none}
+  .steps li{position:relative;padding-left:38px;min-width:0}
   .steps li::before{counter-increment:s;content:counter(s);position:absolute;left:0;top:0;
     width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);
     font-size:13px;font-weight:600;display:grid;place-items:center}
   .steps strong{display:block;font-size:15px;margin-bottom:2px}
   .steps span{font-size:14px;color:var(--soft)}
   code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
-  code{background:var(--code);padding:1.5px 6px;border-radius:5px}
-  pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;margin:10px 0 0}
+  code{background:var(--code);padding:1.5px 6px;border-radius:5px;overflow-wrap:anywhere}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;margin:10px 0 0;max-width:100%}
   pre code{background:none;padding:0}
   .dl{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   .dl .card{padding:22px}

@@ -20,7 +20,7 @@ const DESIGN_W: f32 = 618.0;
 const INK: u8 = 0;
 const GRAY: u8 = 85;
 const MID: u8 = 119;
-const SOFT: u8 = 136;
+const SOFT: u8 = 112; // 辅助文字（刻度、脚注、说明）原来 136，在实屏上偏浅，压到 112 提可读性
 const LINK: u8 = 63;
 
 #[derive(Clone, Copy, Default)]
@@ -1228,7 +1228,7 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
     // ---- 页脚
     ctx.y += base;
     let tail_y0 = ctx.y;
-    let foot_size = (tiny_css - 3.0).max(11.0) * k;
+    let foot_size = (tiny_css - 1.5).max(11.5) * k;
     let foot_lh = foot_size * 1.32;
     let foot = s(state, "__foot");
     ctx.push(Txt {

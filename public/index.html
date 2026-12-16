@@ -6,10 +6,26 @@
 <title>Kindle 看板</title>
 <style>
 :root{
-  --bg:#f6f6f3; --panel:#fff; --line:#e4e2dc; --line2:#efeee9;
-  --ink:#1b1b19; --dim:#6d6a63; --faint:#9a968d;
-  --ok:#2f7d4f; --warn:#a3651a; --bad:#a33a2c;
+  color-scheme:light dark;
+  --bg:#faf9f6; --panel:#fffefb; --line:#e2e0d8; --line2:#eeece5;
+  --ink:#17171a; --dim:#6d6a63; --faint:#716d64;
+  --ok:#2f7d4f; --warn:#a3651a; --bad:#a33a2c; --accent:#1f5f4f;
+  --hover:#f3f1ea; --raise:#ecebe6; --raisehi:#e3e1d9; --stage:#f0efe9;
+  --mutedbg:#f7f6f0; --hl:#f4f2ea; --bar2:#a9a59a;
+  --tipbg:#fbf7ea; --tipbd:#eee2c4; --tipfg:#6b5520;
+  --warnbg:#fff7e6; --warnbd:#f0dcb0; --warnfg:#6b5520;
   --r:10px;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#121312; --panel:#191a19; --line:#34352f; --line2:#262724;
+    --ink:#eeede8; --dim:#b7b5ac; --faint:#96948c;
+    --ok:#6cc48d; --warn:#d8a04a; --bad:#e08373; --accent:#7fc0a9;
+    --hover:#222321; --raise:#252623; --raisehi:#2c2d29; --stage:#0e0f0e;
+    --mutedbg:#1d1e1c; --hl:#212220; --bar2:#7e7c75;
+    --tipbg:#2a2718; --tipbd:#443d1f; --tipfg:#d9c88e;
+    --warnbg:#2a2415; --warnbd:#453c1c; --warnfg:#e2d09b;
+  }
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
@@ -19,40 +35,48 @@ body{
   -webkit-font-smoothing:antialiased;overflow:hidden;
 }
 button,input,select,textarea{font:inherit;color:inherit}
-button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:7px;padding:5px 10px}
-button:hover{background:#fafaf8}
-button.primary{background:var(--ink);border-color:var(--ink);color:#fff}
-button.primary:hover{background:#333}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:5px 10px}
+button:hover{background:var(--hover)}
+button.primary{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+button.primary:hover{opacity:.88}
 button.ghost{border-color:transparent;background:transparent;color:var(--dim)}
-button.ghost:hover{background:#ecebe6;color:var(--ink)}
+button.ghost:hover{background:var(--hover);color:var(--ink)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 input[type=text],input[type=number],input[type=url],textarea,select{
-  border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 7px;width:100%;
+  border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:4px 7px;width:100%;
 }
-input:focus,textarea:focus,select:focus{outline:none;border-color:#b9b5ab}
+input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;flex:none}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--faint)}
 textarea{resize:vertical;min-height:58px}
+.ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+.hint{font-size:11px;color:var(--faint)}
 
 /* 顶栏：macOS 用自绘标题栏，左侧 78px 给红绿灯；Windows 有系统标题栏，不留空 */
 .top{
-  height:52px;display:flex;align-items:center;gap:12px;
-  padding:0 14px 0 84px;background:rgba(255,255,255,.86);
+  height:52px;display:flex;align-items:center;gap:10px;
+  padding:0 14px 0 84px;background:var(--panel);
   border-bottom:1px solid var(--line);-webkit-app-region:drag;
   position:relative;z-index:5;
 }
 .top *{-webkit-app-region:no-drag}
-.brand{display:flex;align-items:baseline;gap:8px;font-weight:600;font-size:14px;letter-spacing:.2px}
+.brand{display:flex;align-items:baseline;gap:8px;font-weight:600;font-size:14px;letter-spacing:.2px;white-space:nowrap}
 .brand .v{font-weight:400;color:var(--faint);font-size:11px;letter-spacing:0}
 .spacer{flex:1}
 .chip{
   display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);
-  background:#fff;border-radius:999px;padding:3px 10px;font-size:11.5px;color:var(--dim);
-  max-width:420px;
+  background:var(--panel);border-radius:999px;padding:4px 11px;font-size:11.5px;color:var(--dim);
+  max-width:460px;min-width:0;white-space:nowrap;
 }
 .chip b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
 .chip.click{cursor:pointer}
-.chip.click:hover{border-color:#cfcbc0}
-.dot{width:7px;height:7px;border-radius:50%;background:#c8c5bc;flex:none}
+.chip.click:hover{border-color:var(--faint)}
+.chip .tsi{color:var(--faint);font-size:10.5px}
+.chip .vsep{width:1px;height:11px;background:var(--line);margin:0 1px;flex:none}
+#addrText,#devText{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--line);flex:none}
 .dot.on{background:var(--ok)}
 .dot.warn{background:var(--warn)}
+button.helpbtn{width:28px;height:28px;padding:0;border-radius:50%;font-size:12.5px;font-weight:600;color:var(--dim);border-color:var(--line);background:var(--panel);display:grid;place-items:center}
 
 .main{display:grid;grid-template-columns:1fr 392px;height:calc(100vh - 52px);overflow:hidden}
 body.win .top{padding-left:14px;height:46px}
@@ -67,74 +91,83 @@ body.win .main{height:calc(100vh - 46px)}
 .device .cap{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim)}
 .stage{
   flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
-  background:#f0efe9;border-radius:8px;padding:10px;position:relative;
-  overflow:hidden; /* 图片按 max-height:100% 缩放后仍可能超出 padding 盒一两个像素，
-                      不裁就会在右侧多出一条滚动条，看着像布局坏了 */
+  background:var(--stage);border-radius:8px;padding:10px;position:relative;overflow:hidden;
 }
 .stage img{
   max-width:100%;max-height:100%;width:auto;height:auto;display:block;
   background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.10);border-radius:2px;
 }
 .stage .ph{color:var(--faint);font-size:12px;text-align:center;line-height:1.7;padding:30px}
-.stats{display:flex;gap:18px;flex-wrap:wrap;font-size:11.5px;color:var(--dim)}
+.stats{display:flex;gap:18px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);align-items:center}
 .stats b{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums}
+.stats .quit{margin-left:auto;border:1px solid transparent;background:transparent;color:var(--faint);font-size:11.5px;padding:2px 8px;border-radius:6px}
+.stats .quit:hover{color:var(--bad);border-color:var(--bad);background:transparent}
 
 /* 右：内容源 */
-.right{
-  border-left:1px solid var(--line);background:var(--panel);
-  display:flex;flex-direction:column;min-height:0;
-}
-.rh{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line2)}
+.right{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0;position:relative}
+.rh{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line2);flex:none}
 .rh .t{font-weight:600;font-size:12.5px}
 .rh .s{color:var(--faint);font-size:11px}
-.scroll{overflow-x:hidden;overflow-y:auto;flex:1;padding:12px 16px 22px}
+.scroll{overflow-y:auto;flex:1;min-height:0;padding:14px 16px 6px;overscroll-behavior:contain}
 
-.src{
-  border:1px solid var(--line);border-radius:9px;margin-bottom:16px;background:#fff;
-  position:relative;overflow:visible;
-}
-.src.sel{border-color:#c4c0b2;box-shadow:0 0 0 2px #efede4}
+.src{border:1px solid var(--line);border-radius:9px;margin-bottom:14px;background:var(--panel);position:relative;overflow:visible}
+.src.sel{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 .src.off{opacity:.55}
-.srch{display:flex;align-items:center;gap:7px;padding:7px 8px}
-.srch .grip{color:#c3bfb4;font-size:12px;cursor:default;user-select:none}
-.srch .ttl{flex:1;border:0;padding:2px 4px;background:transparent;font-weight:500}
-.srch .ttl:focus{background:#f7f6f2;border-radius:4px}
+.srch{display:flex;align-items:center;gap:5px;padding:4px 6px}
+.srch .grip{color:var(--faint);opacity:.55;font-size:12px;cursor:default;user-select:none;padding:0 2px}
+.srch .ttl{flex:1;min-width:0;border:0;padding:3px 5px;background:transparent;font-weight:500}
+.srch .ttl:focus{background:var(--hover);border-radius:4px}
 .srch .kind{font-size:10.5px;color:var(--faint);border:1px solid var(--line2);border-radius:4px;padding:1px 5px;white-space:nowrap}
-.icon{width:22px;height:22px;padding:0;display:grid;place-items:center;border-radius:5px;border-color:transparent;background:transparent;color:var(--faint)}
-.icon:hover{background:#f0efe9;color:var(--ink)}
+.icon{width:28px;height:28px;padding:0;display:grid;place-items:center;border-radius:6px;border-color:transparent;background:transparent;color:var(--faint);flex:none}
+.icon:hover{background:var(--hover);color:var(--ink)}
 .srcb{padding:0 10px 10px;display:none}
 .src.open .srcb{display:block}
 .row{display:flex;align-items:center;gap:8px;margin-top:7px}
 .row label{font-size:11.5px;color:var(--dim);white-space:nowrap;min-width:52px}
-.row .hint{font-size:10.5px;color:var(--faint)}
+.row .hint{font-size:11px;color:var(--faint)}
 .item{display:flex;align-items:center;gap:7px;margin-top:6px}
 .item input[type=checkbox]{flex:none;width:14px;height:14px}
 .item .it{flex:1}
 .item .in{width:56px;flex:none}
 .blankhint{color:var(--faint);font-size:11.5px;padding:8px 2px}
 
-.addbar{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line2);flex-wrap:wrap;align-items:center}
-/* 未添加：虚线描边 + 浅字，看着是「一个空位」，点一下才变成卡 */
-.addbar button{
-  font-size:11.5px;padding:4px 9px;color:var(--faint);
-  display:inline-flex;align-items:center;gap:5px;
-  border-style:dashed;border-color:#dedbd2;background:transparent;
-}
-.addbar button:hover{border-style:solid;border-color:#cfcbc0;background:#fafaf8;color:var(--ink)}
-/* 已添加：实底 + 绿点 + 深字 —— 跟上面那条虚线在余光里就能分开，不用逐个读字 */
-.addbar button.has{
-  border-style:solid;border-color:var(--line);background:#ecebe6;color:var(--ink);
-}
-.addbar button.has:hover{background:#e5e3dc;border-color:#cfcbc0}
-.addbar button.has .dot{width:6px;height:6px;background:var(--ok);box-shadow:0 0 0 1px rgba(47,125,79,.18)}
-.addbar button b{font-weight:500;color:var(--dim);font-variant-numeric:tabular-nums;margin-left:1px}
-.addbar .seplabel{
-  flex-basis:100%;font-size:10.5px;color:var(--faint);
-  letter-spacing:.4px;margin:1px 0 -3px 2px;
-}
-.addbar .seplabel::after{content:'';display:block}
+/* 分割线是独立的一块，但比内容卡轻：没有边框，只有一行细线图标，悬停才出现操作 */
+.src.sep{background:transparent;border-color:transparent;margin-bottom:6px}
+.src.sep:hover,.src.sep.sel{background:var(--panel);border-color:var(--line)}
+.src.sep .srch{padding:2px 6px;gap:5px}
+.src.sep .ttl-fixed{flex:1;display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--faint);user-select:none}
+.src.sep .ttl-fixed::before{content:'';display:block;width:22px;height:2px;background:var(--ink);opacity:.5;border-radius:2px}
+.src.sep .icon{width:26px;height:26px;opacity:.55}
+.src.sep:hover .icon,.src.sep.sel .icon{opacity:1}
 
-.set{border-top:1px solid var(--line2);padding:11px 14px;display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+/* 添加条：跟着列表一起滚，不再常驻占掉半栏高度 */
+.addbar{display:flex;gap:6px;padding:14px 0 4px;border-top:1px solid var(--line2);flex-wrap:wrap;align-items:center;margin-top:4px}
+.addbar button{
+  font-size:11.5px;padding:5px 10px;min-height:28px;color:var(--faint);
+  display:inline-flex;align-items:center;gap:5px;
+  border-style:dashed;border-color:var(--line);background:transparent;
+}
+.addbar button:hover{border-style:solid;border-color:var(--faint);background:var(--hover);color:var(--ink)}
+.addbar button.has{border-style:solid;border-color:var(--line);background:var(--raise);color:var(--ink)}
+.addbar button.has:hover{background:var(--raisehi);border-color:var(--faint)}
+.addbar button.has .dot{width:6px;height:6px;background:var(--ok)}
+.addbar button b{font-weight:500;color:var(--dim);font-variant-numeric:tabular-nums;margin-left:1px}
+.addbar .seplabel{flex-basis:100%;font-size:11px;color:var(--faint);letter-spacing:.4px;margin:2px 0 -2px 2px}
+.addbar button.sepadd{color:var(--dim);border-style:solid;border-color:var(--line);background:var(--panel)}
+.addbar button.sepadd:hover{background:var(--hover);color:var(--ink)}
+
+/* 版面设置：默认收成底部一行摘要，点开是浮层（低频设置不再常驻挤占列表） */
+.setbar{flex:none;border-top:1px solid var(--line2);padding:6px 10px;display:flex;align-items:center;gap:8px}
+.setbar button{display:inline-flex;align-items:center;gap:7px;font-size:12px;padding:4px 8px;color:var(--dim);border:0;background:transparent}
+.setbar button:hover{background:var(--hover);color:var(--ink)}
+.setbar .sub{color:var(--faint);font-size:11px;font-variant-numeric:tabular-nums}
+.setpanel{
+  position:absolute;left:10px;right:10px;bottom:44px;z-index:30;background:var(--panel);
+  border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 46px -16px rgba(0,0,0,.35);
+  padding:12px 14px;display:none;
+}
+.setpanel.open{display:block}
+.set{display:grid;grid-template-columns:1fr 1fr;gap:9px 12px}
 .set .f{display:flex;align-items:center;gap:7px}
 .set .f label{font-size:11.5px;color:var(--dim);white-space:nowrap}
 .set .f input{width:68px;text-align:center}
@@ -144,111 +177,112 @@ body.win .main{height:calc(100vh - 46px)}
 .sumbox{
   position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
   width:min(940px,calc(100vw - 44px));max-height:calc(100vh - 56px);
-  background:#fff;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.24);
+  background:var(--panel);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.24);
   display:flex;flex-direction:column;overflow:hidden;
 }
 .sumhead{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line2);flex:none}
-.sumhead .tabs{display:flex;gap:2px;background:#f1f0ea;border-radius:8px;padding:2px}
+.sumhead .tabs{display:flex;gap:2px;background:var(--raise);border-radius:8px;padding:2px}
 .sumhead .tabs button{border:0;background:transparent;padding:4px 13px;font-size:12px;border-radius:6px;color:var(--dim)}
-.sumhead .tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08);font-weight:600}
+.sumhead .tabs button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08);font-weight:600}
 .sumhead .rng{font-size:12px;color:var(--dim);min-width:180px;text-align:center;font-variant-numeric:tabular-nums}
+.sumhead .icon{width:28px;height:28px}
 .sumhead .icon[disabled]{opacity:.3;cursor:default}
 .sumbody{padding:16px 18px 18px;overflow:auto}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.kpi{background:#faf9f5;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;min-width:0}
+.kpi{background:var(--mutedbg);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;min-width:0}
 .kpi .k{font-size:11px;color:var(--faint)}
 .kpi .v{font-size:19px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .kpi .s{font-size:11px;color:var(--dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sech{font-size:11px;color:var(--faint);letter-spacing:.4px;margin:16px 0 6px;font-weight:600}
-.dayrow{display:grid;grid-template-columns:92px 1fr 158px;gap:10px;align-items:center;padding:3px 0;font-size:12px}
+.sech{font-size:11px;color:var(--faint);letter-spacing:.4px;margin:16px 0 6px;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.hleg{display:inline-flex;align-items:center;gap:3px;font-weight:400;letter-spacing:0;margin-left:6px;color:var(--faint)}
+.hleg i{display:inline-block;width:10px;height:8px;border-radius:2px;background:var(--ink)}
+.dayrow{display:grid;grid-template-columns:92px 1fr 170px;gap:10px;align-items:center;padding:3px 6px;font-size:12px;border-radius:6px}
+.dayrow.today{background:var(--hl);box-shadow:inset 2px 0 0 var(--ink)}
 .dayrow .d{color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
 .dayrow .d b{color:var(--ink);font-weight:600}
 .dayrow .bars{display:flex;flex-direction:column;gap:3px;min-width:0}
-.bar{height:6px;border-radius:3px;background:#efeee9;position:relative;overflow:hidden}
-.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#2a2a27}
-.bar.hu i{background:#a9a59a}
+.bar{height:6px;border-radius:3px;background:var(--line2);position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--ink)}
+.bar.hu i{background:var(--bar2)}
 .dayrow .n{text-align:right;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
-.dayrow.none{opacity:.4}
+.dayrow.none{opacity:.55}
 .approw{display:grid;grid-template-columns:120px 1fr 86px;gap:10px;align-items:center;padding:3px 0;font-size:12px}
 .approw .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .approw .tm{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
 .hours{display:grid;grid-template-columns:36px 1fr;gap:4px 8px;align-items:center;font-size:11px;color:var(--faint)}
 .hgrid{display:grid;grid-template-columns:repeat(24,1fr);gap:2px}
-.hgrid i{height:15px;border-radius:3px;display:block;background:#efeee9}
-.haxis{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;font-size:9px;color:var(--faint);text-align:center;margin-top:1px}
+.hgrid i{height:15px;border-radius:3px;display:block;background:var(--line2)}
+.haxis{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;font-size:10px;color:var(--faint);text-align:center;margin-top:1px}
 .sumfoot{font-size:11px;color:var(--faint);line-height:1.7;margin-top:14px;border-top:1px solid var(--line2);padding-top:10px}
 .lg{display:inline-flex;align-items:center;gap:5px;margin-right:10px}
 .lg i{display:inline-block;width:10px;height:6px;border-radius:2px}
 
 /* toast */
 .toast{
-  position:fixed;right:16px;bottom:16px;background:var(--ink);color:#fff;
+  position:fixed;right:16px;bottom:16px;background:var(--ink);color:var(--panel);
   padding:7px 13px;border-radius:8px;font-size:12px;opacity:0;transform:translateY(6px);
   transition:.18s;pointer-events:none;z-index:60;
 }
 .toast.show{opacity:1;transform:none}
 
 /* 引导 */
-.wz{
-  position:fixed;inset:0;background:rgba(28,28,26,.28);backdrop-filter:blur(2px);
-  display:none;z-index:50;
-}
+.wz{position:fixed;inset:0;background:rgba(28,28,26,.28);backdrop-filter:blur(2px);display:none;z-index:50}
 .wz.open{display:block}
 .wzbox{
-  position:absolute;inset:44px;max-width:980px;margin:auto;background:#fff;
+  position:absolute;inset:44px;max-width:980px;margin:auto;background:var(--panel);
   border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.24);
   display:grid;grid-template-columns:270px 1fr;overflow:hidden;
   height:fit-content;max-height:calc(100vh - 88px);
 }
-.wzside{background:#faf9f5;border-right:1px solid var(--line);padding:18px 0;overflow:auto}
+.wzside{background:var(--mutedbg);border-right:1px solid var(--line);padding:18px 0;overflow:auto}
 .wzside h3{margin:0 18px 14px;font-size:12px;letter-spacing:.3px;color:var(--faint);text-transform:uppercase;font-weight:600}
 .step{display:flex;gap:10px;padding:9px 18px;cursor:pointer;align-items:flex-start}
-.step:hover{background:#f2f1ea}
-.step.cur{background:#eceae1}
+.step:hover{background:var(--hover)}
+.step.cur{background:var(--raise)}
 .step .num{
-  width:19px;height:19px;border-radius:50%;border:1px solid #d5d1c6;background:#fff;
+  width:19px;height:19px;border-radius:50%;border:1px solid var(--line);background:var(--panel);
   display:grid;place-items:center;font-size:10.5px;color:var(--dim);flex:none;margin-top:1px;
 }
-.step.done .num{background:var(--ok);border-color:var(--ok);color:#fff}
+.step.done .num{background:var(--ok);border-color:var(--ok);color:var(--panel)}
 .step .lb{font-size:12px;line-height:1.4}
 .step.cur .lb{font-weight:600}
 .wzbody{padding:24px 26px 20px;overflow:auto}
 .wzbody h2{margin:0 0 6px;font-size:17px;font-weight:650;letter-spacing:.2px}
-.wzbody p{margin:0 0 12px;color:#4a4842;font-size:12.5px;line-height:1.75}
+.wzbody p{margin:0 0 12px;color:var(--dim);font-size:12.5px;line-height:1.75}
 .wzbody p.sm{font-size:11.5px;color:var(--dim)}
 .kvbox{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin:10px 0;font-size:12px}
 .kvbox .l{display:flex;justify-content:space-between;gap:14px;padding:3px 0}
 .kvbox .l span:first-child{color:var(--dim)}
 .kvbox .l span:last-child{font-weight:500;text-align:right;word-break:break-all}
 .cmd{
-  display:flex;align-items:center;gap:8px;background:#f6f5f0;border:1px solid var(--line);
+  display:flex;align-items:center;gap:8px;background:var(--mutedbg);border:1px solid var(--line);
   border-radius:7px;padding:7px 9px;font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
-  color:#39362f;margin:8px 0;word-break:break-all;
+  color:var(--ink);margin:8px 0;word-break:break-all;
 }
 .cmd button{font:11px/1 inherit;padding:3px 7px;flex:none}
 .wzfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;padding-top:14px;border-top:1px solid var(--line2)}
 .badge{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:4px;border:1px solid var(--line);color:var(--dim)}
-.badge.ok{color:var(--ok);border-color:#c9ddd0;background:#f2f8f4}
-.badge.bad{color:var(--bad);border-color:#e6cdc9;background:#fbf3f1}
+.badge.ok{color:var(--ok);border-color:var(--line)}
+.badge.bad{color:var(--bad);border-color:var(--line)}
 .pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .pick .c{border:1px solid var(--line);border-radius:9px;padding:10px;cursor:pointer}
-.pick .c.sel{border-color:#8f8a7c;background:#faf9f4}
+.pick .c.sel{border-color:var(--faint);background:var(--hl)}
 .pick .c .n{font-size:12px;font-weight:600;margin-bottom:3px}
 .pick .c .a{font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--dim);word-break:break-all}
 .pick .c .d{font-size:10.5px;color:var(--faint);margin-top:5px}
-.tip{background:#fbf7ea;border:1px solid #eee2c4;border-radius:8px;padding:9px 11px;font-size:11.5px;color:#6b5520;line-height:1.7;margin:10px 0}
+.tip{background:var(--tipbg);border:1px solid var(--tipbd);border-radius:8px;padding:9px 11px;font-size:11.5px;color:var(--tipfg);line-height:1.7;margin:10px 0}
 
 /* 屏幕时间权限条：只在「库在、但读不出来」时出现，不打扰正常使用 */
 .permbar{display:none;align-items:center;gap:10px;padding:9px 16px;font-size:12.5px;
-  background:#fff7e6;border-bottom:1px solid #f0dcb0;color:#6b4e00}
+  background:var(--warnbg);border-bottom:1px solid var(--warnbd);color:var(--warnfg)}
 .permbar.on{display:flex}
 .permbar b{font-weight:600}
 .permbar .spacer{flex:1}
 .permbar code{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;
-  background:#fff;border:1px solid #e6d6ae;border-radius:4px;padding:1px 5px}
-.permbar button{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid #d9b86a;
-  background:#fff;color:#6b4e00;cursor:pointer}
-.permbar button:hover{background:#fffdf7}
+  background:var(--panel);border:1px solid var(--warnbd);border-radius:4px;padding:1px 5px}
+.permbar button{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--warnbd);
+  background:var(--panel);color:var(--warnfg);cursor:pointer}
+.permbar button:hover{background:var(--hover)}
 
 /* ---- 每张卡的高度 / 大小把手：交互照中台工作台 ----
    平时完全隐形，鼠标进卡片才淡入；上下边改高度、左右边改大小、四角同时改；
@@ -275,7 +309,7 @@ body.win .main{height:calc(100vh - 46px)}
 .rsz .rz-sw{bottom:-6px;left:-6px;cursor:nesw-resize}
 .rsz .rz-se{bottom:-6px;right:-6px;cursor:nwse-resize}
 .rsz :is(.rz-nw,.rz-ne,.rz-sw,.rz-se)::before{
-  width:8px;height:8px;border-radius:50%;background:#fff;
+  width:8px;height:8px;border-radius:50%;background:var(--panel);
   box-shadow:inset 0 0 0 1.5px var(--ink),0 1px 2px rgba(0,0,0,.14);
 }
 .rsz :is(.rz-nw,.rz-ne,.rz-sw,.rz-se):hover::before{
@@ -288,29 +322,26 @@ body.rszing,body.rszing *{user-select:none!important}
 /* 拖动时跟手的尺寸气泡（深底、数字加粗、单位压灰） */
 .rztip{
   position:fixed;z-index:95;pointer-events:none;display:inline-flex;align-items:center;white-space:nowrap;
-  background:rgba(22,22,20,.88);color:#fff;padding:5px 10px 6px;border-radius:11px;
+  background:rgba(22,22,20,.9);color:#fff;padding:5px 10px 6px;border-radius:11px;
   font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;
   box-shadow:0 12px 28px -12px rgba(0,0,0,.6);
   -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
 }
 .rztip b{font-size:14px;font-weight:700;letter-spacing:-.01em}
-.rztip u{text-decoration:none;color:rgba(255,255,255,.5);font-size:10px;margin:0 4px 0 2px}
+.rztip u{text-decoration:none;color:rgba(255,255,255,.55);font-size:10px;margin:0 4px 0 2px}
 .rztip s{text-decoration:none;color:rgba(255,255,255,.3);margin-right:4px}
 .rztip[hidden]{display:none}
 
 /* 改过尺寸的卡：标题栏挂一枚小徽标，点一下恢复 1× */
 .szbadge{
-  font-size:10px;line-height:1.55;padding:1px 5px;border:1px solid #d8d4c8;border-radius:5px;
-  background:#faf8f1;color:#7a6a3c;white-space:nowrap;flex:none;
+  font-size:10.5px;line-height:1.6;padding:1px 6px;border:1px solid var(--line);border-radius:5px;
+  background:var(--mutedbg);color:var(--warn);white-space:nowrap;flex:none;
 }
-.szbadge:hover{background:#f3efe1;color:#5f5228}
+.szbadge:hover{background:var(--hover);color:var(--ink)}
 
-/* 分割线是独立的一块：左侧画一条短横线当图标 */
-.src.sep .srch{padding:8px 8px}
-.src.sep .ttl-fixed{flex:1;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);user-select:none}
-.src.sep .ttl-fixed::before{content:'';display:block;width:28px;height:2px;background:var(--ink);opacity:.72;border-radius:2px}
-.addbar button.sepadd{font-size:11.5px;padding:4px 9px;color:var(--dim);border-style:solid;border-color:var(--line);background:#faf9f5}
-.addbar button.sepadd:hover{background:#f1efe8;color:var(--ink)}
+@media (prefers-color-scheme:dark){
+  .wz{background:rgba(0,0,0,.55)}
+}
 </style>
 </head>
 <body>
@@ -318,12 +349,13 @@ body.rszing,body.rszing *{user-select:none!important}
 <div class="top">
   <div class="brand">Kindle 看板 <span class="v" id="ver"></span></div>
   <div class="spacer"></div>
-  <div class="chip click" id="addrChip" title="点一下复制">
+  <div class="chip click" id="addrChip" title="点一下复制设备地址">
     <span class="dot" id="netDot"></span><span id="addrText">正在取地址…</span>
+    <span class="vsep"></span>
+    <span class="dot" id="devDot"></span><span id="devText">设备离线</span>
   </div>
-  <div class="chip"><span class="dot" id="devDot"></span><span id="devText">设备离线</span></div>
   <button class="ghost" id="sumBtn" title="每周 / 每月总结">总结</button>
-  <button class="ghost" id="wzBtn">使用引导</button>
+  <button class="helpbtn" id="wzBtn" title="使用引导" aria-label="使用引导">?</button>
 </div>
 
 
@@ -351,7 +383,7 @@ body.rszing,body.rszing *{user-select:none!important}
         <span>最近 <b id="stAgo">—</b></span>
         <span>尺寸 <b id="stSize">—</b></span>
         <span>触摸 <b id="stTouch">—</b></span>
-        <span id="quitBtn" title="停止本地服务并退出" style="margin-left:auto;color:var(--faint);cursor:pointer">退出应用</span>
+        <button class="quit" id="quitBtn" title="停止本地服务并退出">退出应用</button>
       </div>
     </div>
   </div>
@@ -362,14 +394,21 @@ body.rszing,body.rszing *{user-select:none!important}
       <div class="spacer"></div>
       <span class="badge" id="saveBadge">已保存</span>
     </div>
-    <div class="scroll" id="srcList"></div>
-    <div class="addbar" id="addBar"></div>
-    <div class="set">
-      <div class="f"><label>刷新</label><input type="number" id="setRefresh" min="10" max="3600"><span class="hint">秒</span></div>
-      <div class="f"><label>字号</label><input type="number" id="setBase" min="16" max="64"><span class="hint">px</span></div>
-      <div class="f" style="grid-column:1/-1;align-items:flex-start"><label>刷新方式</label><span class="hint" style="line-height:1.6">平时走局部刷新（只驱动变了的像素，屏不闪），每 30 分钟补一次全刷清残影。要改频率，在设备上改 config.sh 的 FULL_EVERY。</span></div>
-      <div class="f"><label>页宽</label><input type="number" id="setWidth" min="320" max="1200"><span class="hint">px</span></div>
-      <div class="note" id="setNote"></div>
+    <div class="scroll">
+      <div id="srcList"></div>
+      <div class="addbar" id="addBar"></div>
+    </div>
+    <div class="setbar">
+      <button class="ghost" id="setToggle" title="刷新 / 字号 / 页宽" aria-expanded="false">版面设置 <span class="sub" id="setSum"></span></button>
+    </div>
+    <div class="setpanel" id="setPanel">
+      <div class="set">
+        <div class="f"><label>刷新</label><input type="number" id="setRefresh" min="10" max="3600"><span class="hint">秒</span></div>
+        <div class="f"><label>字号</label><input type="number" id="setBase" min="16" max="64"><span class="hint">px</span></div>
+        <div class="f" style="grid-column:1/-1;align-items:flex-start"><label>刷新方式</label><span class="hint" style="line-height:1.6">平时走局部刷新（只驱动变了的像素，屏不闪），每 30 分钟补一次全刷清残影。要改频率，在设备上改 config.sh 的 FULL_EVERY。</span></div>
+        <div class="f"><label>页宽</label><input type="number" id="setWidth" min="320" max="1200"><span class="hint">px</span></div>
+        <div class="note" id="setNote"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -382,9 +421,9 @@ body.rszing,body.rszing *{user-select:none!important}
         <button data-period="month">本月</button>
       </div>
       <div class="spacer"></div>
-      <button class="icon" id="sumPrev" title="上一段">‹</button>
+      <button class="icon" id="sumPrev" title="上一段" aria-label="上一段"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
       <div class="rng" id="sumRange">—</div>
-      <button class="icon" id="sumNext" title="下一段">›</button>
+      <button class="icon" id="sumNext" title="下一段" aria-label="下一段"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg></button>
       <div class="spacer"></div>
       <button class="ghost" id="sumClose">关闭</button>
     </div>
@@ -418,6 +457,13 @@ if (PLAT !== 'mac') document.body.classList.add('win');
 const $ = (s) => document.querySelector(s);
 const el = (t, cls, txt) => { const e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// 统一线性图标（14px、1.5 描边）。以前用 ↑ ↓ ✕ ＋ 这些 Unicode 字符，
+// 字重和基线跟着字体走，挤在一起忽大忽小。
+const ICON = {
+  up: 'M8 13V3M4.5 6.5 8 3l3.5 3.5', down: 'M8 3v10M4.5 9.5 8 13l3.5-3.5',
+  x: 'M4 4l8 8M12 4l-8 8', plus: 'M8 3.5v9M3.5 8h9',
+};
+const ic = (n) => `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 
 let S = null;              // 当前状态
 let saveTimer = null;
@@ -561,9 +607,9 @@ function srcItem(s, i) {
         <input type="checkbox" data-act="on" ${s.on === false ? '' : 'checked'} title="显示/隐藏">
         <span class="ttl-fixed">分割线</span>
         ${sizeBadge(s)}
-        <button class="icon" data-act="up" title="上移">↑</button>
-        <button class="icon" data-act="down" title="下移">↓</button>
-        <button class="icon" data-act="del" title="删除">✕</button>
+        <button class="icon" data-act="up" title="上移" aria-label="上移">${ic('up')}</button>
+        <button class="icon" data-act="down" title="下移" aria-label="下移">${ic('down')}</button>
+        <button class="icon" data-act="del" title="删除" aria-label="删除">${ic('x')}</button>
       </div>
       ${handlesHTML()}
     </div>`;
@@ -579,9 +625,9 @@ function srcItem(s, i) {
       <input type="checkbox" data-act="on" ${s.on === false ? '' : 'checked'} title="显示/隐藏">
       <input class="ttl" type="text" data-act="title" value="${esc(s.title || '')}" placeholder="标题">
       ${badge}${sizeBadge(s)}
-      <button class="icon" data-act="up" title="上移">↑</button>
-      <button class="icon" data-act="down" title="下移">↓</button>
-      <button class="icon" data-act="del" title="删除">✕</button>
+      <button class="icon" data-act="up" title="上移" aria-label="上移">${ic('up')}</button>
+      <button class="icon" data-act="down" title="下移" aria-label="下移">${ic('down')}</button>
+      <button class="icon" data-act="del" title="删除" aria-label="删除">${ic('x')}</button>
     </div>
     <div class="srcb">${bodyFor(s)}</div>
     ${handlesHTML()}
@@ -596,7 +642,7 @@ function bodyFor(s) {
       cd.map((c, i) => `<div class="item" data-cd="${i}">
         <input class="it" type="text" data-act="cd-label" value="${esc(c.label || '')}" placeholder="名字">
         <input class="in" type="text" data-act="cd-date" value="${esc(c.date || '')}" placeholder="日期">
-        <button class="icon" data-act="cd-del">✕</button></div>`).join('') +
+        <button class="icon" data-act="cd-del" aria-label="删除倒计时">${ic('x')}</button></div>`).join('') +
       `<div class="row"><button data-act="cd-add">加一个倒计时</button></div>`;
   }
   if (s.kind === 'list') {
@@ -605,7 +651,7 @@ function bodyFor(s) {
         <input type="checkbox" data-act="it-done" ${it.done ? 'checked' : ''}>
         <input class="it" type="text" data-act="it-text" value="${esc(it.t || '')}" placeholder="写一件事">
         <input class="in" type="text" data-act="it-note" value="${esc(it.n || '')}" placeholder="备注">
-        <button class="icon" data-act="it-del">✕</button></div>`).join('') +
+        <button class="icon" data-act="it-del" aria-label="删除条目">${ic('x')}</button></div>`).join('') +
       (items.length ? '' : '<div class="blankhint">还没有条目</div>') +
       `<div class="row"><button data-act="it-add">加一条</button></div>`;
   }
@@ -679,7 +725,7 @@ function renderAdd() {
   KIND_ORDER.forEach((k) => ((cnt[k] || 0) > 0 ? has : rest).push(k));
   const cell = (k) => {
     const n = cnt[k] || 0;
-    if (!n) return `<button data-add="${k}" title="还没添加，点一下加到看板">+ ${KIND_LABEL[k]}</button>`;
+    if (!n) return `<button data-add="${k}" title="还没添加，点一下加到看板">${ic('plus')}${KIND_LABEL[k]}</button>`;
     return `<button class="has" data-add="${k}" title="已在看板（${n} 张），点一下再加一张"><span class="dot"></span>${KIND_LABEL[k]}${n > 1 ? `<b>${n}</b>` : ''}</button>`;
   };
   if (has.length) {
@@ -688,16 +734,21 @@ function renderAdd() {
   }
   if (rest.length) parts.push(rest.map(cell).join(''));
   // 分割线单独一档放最后：它是版面元素，不是「内容卡」，别混在卡片堆里比
-  parts.push('<span class="seplabel">版面</span><button class="sepadd" data-add="divider" title="加一条横向分割线（独立的一块，可移动/调留白与粗细）">＋ 分割线</button>');
+  parts.push('<span class="seplabel">版面</span><button class="sepadd" data-add="divider" title="加一条横向分割线（独立的一块，可移动/调留白与粗细）">' + ic('plus') + '分割线</button>');
   $('#addBar').innerHTML = parts.join('');
 }
 
+function setSummaryText() {
+  const e = $('#setSum');
+  if (e && S) e.textContent = S.refresh + 's · ' + S.base + 'px · ' + S.width + 'px';
+}
 function renderSettings() {
   $('#setRefresh').value = S.refresh;
   $('#setBase').value = S.base;
   $('#setWidth').value = S.width;
   const m = Math.max(1, Math.round(S.refresh / 60));
   $('#setNote').textContent = '设备每 20 秒问一次版本号，' + m + ' 分钟内必刷一次；改完内容不用点同步。';
+  setSummaryText();
 }
 
 function renderAll() {
@@ -874,8 +925,27 @@ $('#addBar').addEventListener('click', (e) => {
       const m = Math.max(1, Math.round(S.refresh / 60));
       $('#setNote').textContent = '设备每 20 秒问一次版本号，' + m + ' 分钟内必刷一次；改完内容不用点同步。';
     }
+    setSummaryText();
     markDirty();
   });
+});
+
+// 版面设置浮层：点开、点外面或 Esc 关掉
+const setPanel = $('#setPanel');
+function closeSet() {
+  if (!setPanel.classList.contains('open')) return;
+  setPanel.classList.remove('open');
+  $('#setToggle').setAttribute('aria-expanded', 'false');
+}
+$('#setToggle').onclick = (e) => {
+  e.stopPropagation();
+  const open = setPanel.classList.toggle('open');
+  $('#setToggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+};
+document.addEventListener('click', (e) => {
+  if (!setPanel.classList.contains('open')) return;
+  if (e.target.closest('#setPanel, #setToggle')) return;
+  closeSet();
 });
 
 // ---------------------------------------------------------------- 拖边角调高度 / 大小
@@ -1022,8 +1092,9 @@ async function refreshNet() {
     const pick = a.preferred;
     const ts = a.tailscale;
     $('#addrText').innerHTML = pick
-      ? `设备地址 <b>${esc(pick.url.replace('http://', ''))}</b>` + (ts ? ` · Tailscale <b>${esc(ts.ip)}</b>` : '')
+      ? `<b>${esc(pick.url.replace('http://', ''))}</b>` + (ts ? ` <span class="tsi">· TS ${esc(ts.ip)}</span>` : '')
       : '没有可用网络地址';
+    $('#addrChip').title = pick ? '点一下复制 ' + pick.url : '没有可用网络地址';
     $('#netDot').className = 'dot ' + (pick ? 'on' : 'warn');
     $('#addrChip').onclick = () => {
       if (!pick) return;
@@ -1327,18 +1398,18 @@ function sumHTML(d) {
     }
     const wAi = Math.min(100, (x.ai || 0) / maxMin * 100).toFixed(1);
     const wHu = Math.min(100, (x.screen || 0) / maxMin * 100).toFixed(1);
-    return `<div class="dayrow"><div class="d"><b>${x.date.slice(5)}</b> ${x.wd}</div>
+    return `<div class="dayrow${x.date === d.today ? ' today' : ''}"><div class="d"><b>${x.date.slice(5)}</b> ${x.wd}</div>
       <div class="bars"><div class="bar" title="AI ${hm(x.ai)}"><i style="width:${wAi}%"></i></div>
       <div class="bar hu" title="屏幕 ${hm(x.screen)}"><i style="width:${wHu}%"></i></div></div>
       <div class="n">AI ${hm(x.ai)} · 屏 ${hm(x.screen)}</div></div>`;
   }).join('');
-  const legend = `<div style="font-size:11px;color:var(--faint);margin-bottom:4px"><span class="lg"><i style="background:#2a2a27"></i>AI 活跃</span><span class="lg"><i style="background:#a9a59a"></i>屏幕时间</span></div>`;
+  const legend = `<div style="font-size:11px;color:var(--faint);margin-bottom:4px"><span class="lg"><i style="background:var(--ink)"></i>AI 活跃</span><span class="lg"><i style="background:var(--bar2)"></i>屏幕时间</span></div>`;
 
-  const apps = d.top_apps || [];
+  const apps = (d.top_apps || []).filter(([, s]) => s > 0);   // 0 分的不进榜
   const appMax = apps.length ? apps[0][1] : 1;
   const appHTML = apps.length
     ? apps.map(([n, s]) => `<div class="approw"><div class="nm" title="${esc(n)}">${esc(n)}</div>
-        <div class="bar"><i style="width:${Math.min(100, s / appMax * 100).toFixed(1)}%;background:#6d6a63"></i></div>
+        <div class="bar"><i style="width:${Math.min(100, s / appMax * 100).toFixed(1)}%;background:var(--dim)"></i></div>
         <div class="tm">${hms(s)}</div></div>`).join('')
     : '<div class="tip">这段时间的存档里没有 App 用时数据（屏幕时间卡可能没开或读不到）。</div>';
 
@@ -1358,7 +1429,7 @@ function sumHTML(d) {
   return kpis + `
     <div class="sech">按天</div>${legend}${dayRows}
     <div class="sech">常用 App（每天前 5 名累计）</div>${appHTML}
-    <div class="sech">时段分布（累计分钟数，越黑越多）</div>
+    <div class="sech">时段分布（累计分钟数）<span class="hleg">少<i style="opacity:.15"></i><i style="opacity:.4"></i><i style="opacity:.65"></i><i style="opacity:.9"></i>多</span></div>
     <div class="hours">${mkH(d.ai_hours, 'AI')}${mkH(d.human_hours, '人')}</div>
     <div class="sumfoot">数据来自 <code>data/days/YYYY-MM-DD.json</code>，是当天最后一次采集的看板数据（不是图片）。缺存档的日子不计入日均；App 榜只累计每天存档里前 5 名。</div>`;
 }
@@ -1414,6 +1485,7 @@ bindWzActions();
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#wz').classList.contains('open')) $('#wz').classList.remove('open');
   if (e.key === 'Escape' && $('#sum').classList.contains('open')) $('#sum').classList.remove('open');
+  if (e.key === 'Escape') closeSet();
 });
 
 $('#quitBtn').onclick = async () => {

@@ -1,6 +1,6 @@
 [package]
 name = "kindle-dash"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
 description = "把越狱 Kindle 当墨水屏副屏：本地服务自己采集、自己排版、自己渲成 8-bit 灰度位图"
 license = "MIT"
