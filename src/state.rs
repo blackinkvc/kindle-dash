@@ -64,7 +64,7 @@ impl Store {
 }
 
 pub fn default_state() -> J {
-    json!({
+    let mut st = json!({
         "v": SCHEMA,
         "refresh": 60,
         "base": 34,
@@ -92,7 +92,14 @@ pub fn default_state() -> J {
             { "id": "sys", "kind": "system", "title": "本机状态", "on": false, "ttl": 60,
               "opt": { "parts": ["battery", "disk", "mem", "uptime"] } }
         ]
-    })
+    });
+    // 新版里分割线是独立的一块：默认版面每两张卡之间放一条，跟老版视觉一致
+    if let Some(arr) = st.get_mut("sources").and_then(|x| x.as_array_mut()) {
+        let mut v: Vec<J> = arr.drain(..).collect();
+        migrate_v6(&mut v);
+        *arr = v;
+    }
+    st
 }
 
 fn clamp_num(v: &J, key: &str, lo: f64, hi: f64, dft: f64) -> f64 {
@@ -104,8 +111,9 @@ fn clamp_num(v: &J, key: &str, lo: f64, hi: f64, dft: f64) -> f64 {
     }
 }
 
-/// 状态文件的版本。3 = 卡片标题改成正式名 + 沙漏有了尺寸与风格。
-const SCHEMA: i64 = 5;
+/// 状态文件的版本。3 = 卡片标题改成正式名 + 沙漏有了尺寸与风格；
+/// 6 = 分割线从「每张卡自带的横线」变成独立的一块（可单独增删/拖动/调高）。
+const SCHEMA: i64 = 6;
 
 /// v1 的 state.json 里没有时间卡。升级后自动补三张放进来 —— 用户升级
 /// 就是为了看到新卡，让他再去控制台一张张点出来是不合理的。
@@ -236,6 +244,33 @@ fn migrate_v5(sources: &mut [J]) {
     }
 }
 
+/// v6：分割线成为独立的一块。
+/// 老版每张卡画的时候自带一条横线（`Op::Rule`），位置绑死在前一张卡的底部，
+/// 删不掉、改不了、也没法在两张卡之间多加一条。v6 把横线拆成 `kind:"divider"`
+/// 的独立源，跟卡片一样排在 sources 里：能上下移、能删、能调高度；
+/// 老状态在每两张相邻卡之间补一条，画面跟升级前一样。
+fn migrate_v6(sources: &mut Vec<J>) {
+    if sources
+        .iter()
+        .any(|s| s.get("kind").and_then(|x| x.as_str()) == Some("divider"))
+    {
+        return;
+    }
+    let mut out: Vec<J> = Vec::new();
+    let mut n = 1;
+    for s in sources.drain(..) {
+        if !out.is_empty() {
+            out.push(json!({
+                "id": format!("dv{}", n), "kind": "divider", "title": "分割线",
+                "on": true, "opt": {}
+            }));
+            n += 1;
+        }
+        out.push(s);
+    }
+    *sources = out;
+}
+
 fn normalize(v: J) -> J {
     let mut out = if v.is_object() { v } else { default_state() };
     let old = out.get("v").and_then(|x| x.as_i64()).unwrap_or(1);
@@ -268,6 +303,7 @@ fn normalize(v: J) -> J {
         migrate_v3(&mut sources);
         migrate_v4(&mut sources);
         migrate_v5(&mut sources);
+        migrate_v6(&mut sources);
     }
     for (i, s) in sources.iter_mut().enumerate() {
         if let Some(o) = s.as_object_mut() {
@@ -276,6 +312,14 @@ fn normalize(v: J) -> J {
             }
             if o.get("on").is_none() {
                 o.insert("on".into(), json!(true));
+            }
+            // 每张卡自己的高度倍数 / 大小倍数（控制台拖把手写进来）。缺省 = 1，不落盘；
+            // 越界或被手改坏的值夹回来，别让一张卡把整屏撑爆。
+            for (key, lo, hi) in [("h", 0.6, 3.0), ("scale", 0.7, 1.6)] {
+                if let Some(x) = o.get(key).and_then(|v| v.as_f64()) {
+                    let v = if x.is_finite() { x.clamp(lo, hi) } else { 1.0 };
+                    o.insert(key.into(), json!(v));
+                }
             }
         }
     }

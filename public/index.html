@@ -87,12 +87,13 @@ body.win .main{height:calc(100vh - 46px)}
 .rh{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line2)}
 .rh .t{font-weight:600;font-size:12.5px}
 .rh .s{color:var(--faint);font-size:11px}
-.scroll{overflow:auto;flex:1;padding:10px 12px 20px}
+.scroll{overflow-x:hidden;overflow-y:auto;flex:1;padding:12px 16px 22px}
 
 .src{
-  border:1px solid var(--line);border-radius:9px;margin-bottom:8px;background:#fff;
-  overflow:hidden;
+  border:1px solid var(--line);border-radius:9px;margin-bottom:16px;background:#fff;
+  position:relative;overflow:visible;
 }
+.src.sel{border-color:#c4c0b2;box-shadow:0 0 0 2px #efede4}
 .src.off{opacity:.55}
 .srch{display:flex;align-items:center;gap:7px;padding:7px 8px}
 .srch .grip{color:#c3bfb4;font-size:12px;cursor:default;user-select:none}
@@ -208,6 +209,68 @@ body.win .main{height:calc(100vh - 46px)}
 .permbar button{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid #d9b86a;
   background:#fff;color:#6b4e00;cursor:pointer}
 .permbar button:hover{background:#fffdf7}
+
+/* ---- 每张卡的高度 / 大小把手：交互照中台工作台 ----
+   平时完全隐形，鼠标进卡片才淡入；上下边改高度、左右边改大小、四角同时改；
+   把手探出卡片 5px，落在列表的缝里，不压住标题输入框和按钮。 */
+.rsz{position:absolute;inset:0;z-index:6;pointer-events:none;border-radius:inherit;touch-action:none}
+.rsz i{position:absolute;pointer-events:auto;touch-action:none}
+.rsz i::before{
+  content:'';position:absolute;inset:0;margin:auto;background:var(--ink);border-radius:99px;
+  opacity:0;transform:scale(.7);transition:opacity .16s ease,transform .16s ease;
+}
+.src:hover>.rsz i::before{opacity:.36;transform:scale(1)}
+.rsz i:hover::before,.rsz i.on::before{opacity:1;transform:scale(1.1)}
+.rsz .rz-n,.rsz .rz-s{left:50%;width:64px;height:12px;margin-left:-32px}
+.rsz .rz-n{top:-6px;cursor:ns-resize}
+.rsz .rz-s{bottom:-6px;cursor:ns-resize}
+.rsz .rz-w,.rsz .rz-e{top:50%;height:64px;width:12px;margin-top:-32px}
+.rsz .rz-w{left:-6px;cursor:ew-resize}
+.rsz .rz-e{right:-6px;cursor:ew-resize}
+.rsz .rz-n::before,.rsz .rz-s::before{width:30px;height:3px}
+.rsz .rz-w::before,.rsz .rz-e::before{width:3px;height:30px}
+.rsz .rz-nw,.rsz .rz-ne,.rsz .rz-sw,.rsz .rz-se{width:16px;height:16px}
+.rsz .rz-nw{top:-6px;left:-6px;cursor:nwse-resize}
+.rsz .rz-ne{top:-6px;right:-6px;cursor:nesw-resize}
+.rsz .rz-sw{bottom:-6px;left:-6px;cursor:nesw-resize}
+.rsz .rz-se{bottom:-6px;right:-6px;cursor:nwse-resize}
+.rsz :is(.rz-nw,.rz-ne,.rz-sw,.rz-se)::before{
+  width:8px;height:8px;border-radius:50%;background:#fff;
+  box-shadow:inset 0 0 0 1.5px var(--ink),0 1px 2px rgba(0,0,0,.14);
+}
+.rsz :is(.rz-nw,.rz-ne,.rz-sw,.rz-se):hover::before{
+  background:var(--ink);box-shadow:inset 0 0 0 1.6px var(--ink),0 2px 6px rgba(0,0,0,.24);
+}
+body.rszing .rsz i::before{opacity:0!important;transition:none}
+body.rszing,body.rszing *{user-select:none!important}
+.src.rszing{border-color:transparent;box-shadow:0 0 0 1.5px var(--ink),0 12px 26px -14px rgba(0,0,0,.35)}
+
+/* 拖动时跟手的尺寸气泡（深底、数字加粗、单位压灰） */
+.rztip{
+  position:fixed;z-index:95;pointer-events:none;display:inline-flex;align-items:center;white-space:nowrap;
+  background:rgba(22,22,20,.88);color:#fff;padding:5px 10px 6px;border-radius:11px;
+  font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;
+  box-shadow:0 12px 28px -12px rgba(0,0,0,.6);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+}
+.rztip b{font-size:14px;font-weight:700;letter-spacing:-.01em}
+.rztip u{text-decoration:none;color:rgba(255,255,255,.5);font-size:10px;margin:0 4px 0 2px}
+.rztip s{text-decoration:none;color:rgba(255,255,255,.3);margin-right:4px}
+.rztip[hidden]{display:none}
+
+/* 改过尺寸的卡：标题栏挂一枚小徽标，点一下恢复 1× */
+.szbadge{
+  font-size:10px;line-height:1.55;padding:1px 5px;border:1px solid #d8d4c8;border-radius:5px;
+  background:#faf8f1;color:#7a6a3c;white-space:nowrap;flex:none;
+}
+.szbadge:hover{background:#f3efe1;color:#5f5228}
+
+/* 分割线是独立的一块：左侧画一条短横线当图标 */
+.src.sep .srch{padding:8px 8px}
+.src.sep .ttl-fixed{flex:1;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);user-select:none}
+.src.sep .ttl-fixed::before{content:'';display:block;width:28px;height:2px;background:var(--ink);opacity:.72;border-radius:2px}
+.addbar button.sepadd{font-size:11.5px;padding:4px 9px;color:var(--dim);border-style:solid;border-color:var(--line);background:#faf9f5}
+.addbar button.sepadd:hover{background:#f1efe8;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -305,7 +368,8 @@ let dev = {};
 const KIND_LABEL = {
   clock:'当前时间', hours:'每小时活跃度', screen:'应用使用时长', hourglass:'今日沙漏',
   dayrail:'当前时间轴', periods:'周期进度', shichen:'十二时辰',
-  list:'待办清单', system:'本机状态', text:'文字块', cmd:'命令输出', url:'网络数据', file:'文件内容'
+  list:'待办清单', system:'本机状态', text:'文字块', cmd:'命令输出', url:'网络数据', file:'文件内容',
+  divider:'分割线'
 };
 // 前三组：时间这几张不看外部配置，加进去就有数（屏幕时间要系统授权）
 const KIND_ORDER = [
@@ -328,57 +392,140 @@ async function api(p, opt) {
 }
 
 // ---------------------------------------------------------------- 状态与保存
+const openSet = new Set();   // 哪些卡展开着 —— 只放客户端。以前挂在 s._open 上，
+                             // 保存一次被服务端回的 state 一覆盖就没了，卡片自己收起来。
+let selId = null;            // 当前选中的那块（新加的卡插在它后面）
+let editSeq = 0;             // 每次改动 +1；保存回来发现序号变了，说明期间又改过
+let saving = false, saveQueued = false;
+
 async function loadState() {
   S = await api('/api/state');
+  if (!S || !Array.isArray(S.sources)) S = { sources: [], refresh: 60, base: 34, width: 600 };
   renderAll();
 }
 
-function markDirty() {
-  dirty = true;
+function setBadge(txt, cls) {
   const b = $('#saveBadge');
-  b.textContent = '未保存';
-  b.className = 'badge bad';
+  if (!b) return;
+  b.textContent = txt;
+  b.className = 'badge' + (cls ? ' ' + cls : '');
+  b.title = txt === '未保存' ? '改动已记下，停手一下会自动保存'
+    : (txt === '已保存' ? '已经写进 state.json，设备下一轮就拉到新图' : '');
+}
+
+// 打字时只标脏 + 重置计时。保存返回后绝不拿服务端那份覆盖本地 S ——
+// 那既会冲掉保存期间刚打的字，也会冲掉只存在客户端的展开/选中状态。
+function markDirty(immediate) {
+  dirty = true;
+  editSeq++;
+  setBadge('未保存', 'bad');
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(save, 500);
+  saveTimer = setTimeout(save, immediate ? 120 : 500);
 }
 
 async function save() {
   if (!S) return;
+  if (saving) { saveQueued = true; return; }
+  saving = true;
+  const seq = editSeq;
+  const body = JSON.stringify(S);
   try {
-    const r = await api('/api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(S) });
-    S = r.state;
-    dirty = false;
-    const b = $('#saveBadge');
-    b.textContent = '已保存';
-    b.className = 'badge ok';
-    previewSoon();
+    await api('/api/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    if (seq === editSeq) {
+      dirty = false;
+      setBadge('已保存', 'ok');
+      previewSoon(120);
+    } else {
+      saveQueued = true;
+    }
   } catch (e) {
-    const b = $('#saveBadge');
-    b.textContent = '保存失败';
-    b.className = 'badge bad';
+    setBadge('保存失败', 'bad');
     toast('保存失败：' + e.message);
+  } finally {
+    saving = false;
+    if (saveQueued) {
+      saveQueued = false;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(save, 120);
+    }
   }
+}
+
+// 关窗口 / 切后台前把还没落盘的写掉：以前在 500ms 防抖里关掉，最后几个字就丢了
+function flushSave() {
+  if (!dirty || !S) return;
+  try {
+    const blob = new Blob([JSON.stringify(S)], { type: 'application/json' });
+    if (navigator.sendBeacon && navigator.sendBeacon('/api/state', blob)) dirty = false;
+  } catch (e) {}
+}
+window.addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
+
+// ---------------------------------------------------------------- 每张卡的高度 / 大小
+const H_MIN = 0.6, H_MAX = 3.0, SC_MIN = 0.7, SC_MAX = 1.6;
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+const getH = (s) => { const n = Number(s.h); return Number.isFinite(n) && n > 0 ? clampN(n, H_MIN, H_MAX) : 1; };
+const getSc = (s) => { const n = Number(s.scale); return Number.isFinite(n) && n > 0 ? clampN(n, SC_MIN, SC_MAX) : 1; };
+const trim2 = (v) => String(Math.round(v * 100) / 100);
+function setSize(s, h, sc) {
+  h = Math.round(clampN(h, H_MIN, H_MAX) * 20) / 20;
+  sc = Math.round(clampN(sc, SC_MIN, SC_MAX) * 20) / 20;
+  if (h === 1) delete s.h; else s.h = h;
+  if (sc === 1) delete s.scale; else s.scale = sc;
+}
+function sizeBadge(s) {
+  const h = getH(s), sc = getSc(s);
+  if (h === 1 && sc === 1) return '';
+  return `<button class="szbadge" data-act="reset-size" title="高度 ${trim2(h)}× · 大小 ${trim2(sc)}×（点一下恢复 1×）">${trim2(h)}×/${trim2(sc)}×</button>`;
+}
+function handlesHTML() {
+  const dirs = [['n', '拖上边：改高度'], ['s', '拖下边：改高度'], ['w', '拖左边：改大小'], ['e', '拖右边：改大小'],
+                ['nw', '拖左上角：高度+大小'], ['ne', '拖右上角：高度+大小'],
+                ['sw', '拖左下角：高度+大小'], ['se', '拖右下角：高度+大小']];
+  return `<div class="rsz" aria-hidden="true">${dirs.map(([d, t]) =>
+    `<i class="rz-${d}" data-rzdir="${d}" title="${t}"></i>`).join('')}</div>`;
 }
 
 // ---------------------------------------------------------------- 内容源渲染
 function srcItem(s, i) {
-  const open = s._open ? ' open' : '';
   const off = s.on === false ? ' off' : '';
+  const sel = s.id === selId ? ' sel' : '';
+  if (s.kind === 'divider') {
+    return `<div class="src sep${off}${sel}" data-id="${esc(s.id)}">
+      <div class="srch">
+        <span class="grip" title="分割线">⋮⋮</span>
+        <input type="checkbox" data-act="on" ${s.on === false ? '' : 'checked'} title="显示/隐藏">
+        <span class="ttl-fixed">分割线</span>
+        ${sizeBadge(s)}
+        <button class="icon" data-act="up" title="上移">↑</button>
+        <button class="icon" data-act="down" title="下移">↓</button>
+        <button class="icon" data-act="del" title="删除">✕</button>
+      </div>
+      ${handlesHTML()}
+    </div>`;
+  }
+  const open = openSet.has(s.id) ? ' open' : '';
   // 类型徽章只在「标题被改过」时出现：标题本来就叫「每小时活跃度」的卡，
   // 右边再挂一个同样的灰胶囊，等于一行字写两遍。改过标题的才需要它说明这是什么卡。
   const kname = KIND_LABEL[s.kind] || s.kind;
   const badge = !s.title || s.title === kname ? '' : `<span class="kind" title="卡片类型">${kname}</span>`;
-  return `<div class="src${open}${off}" data-id="${esc(s.id)}">
+  return `<div class="src${open}${off}${sel}" data-id="${esc(s.id)}">
     <div class="srch">
-      <span class="grip">⋮⋮</span>
+      <span class="grip" title="点这里展开/收起">⋮⋮</span>
       <input type="checkbox" data-act="on" ${s.on === false ? '' : 'checked'} title="显示/隐藏">
       <input class="ttl" type="text" data-act="title" value="${esc(s.title || '')}" placeholder="标题">
-      ${badge}
+      ${badge}${sizeBadge(s)}
       <button class="icon" data-act="up" title="上移">↑</button>
       <button class="icon" data-act="down" title="下移">↓</button>
       <button class="icon" data-act="del" title="删除">✕</button>
     </div>
     <div class="srcb">${bodyFor(s)}</div>
+    ${handlesHTML()}
   </div>`;
 }
 
@@ -453,9 +600,13 @@ function bodyFor(s) {
 
 function renderSources() {
   const list = $('#srcList');
+  const st = list.scrollTop;
   list.innerHTML = S.sources.map(srcItem).join('') ||
     '<div class="blankhint">没有内容源。下面挑一种添加。</div>';
-  $('#srcHint').textContent = S.sources.filter((s) => s.on !== false).length + ' 条显示中 · 按顺序从上往下排';
+  list.scrollTop = st;
+  const on = S.sources.filter((s) => s.on !== false && s.kind !== 'divider').length;
+  const div = S.sources.filter((s) => s.kind === 'divider').length;
+  $('#srcHint').textContent = on + ' 张卡 · ' + div + ' 条分割线 · 悬停卡片拖边角改高度/大小';
 }
 
 function renderAdd() {
@@ -463,11 +614,10 @@ function renderAdd() {
   // 还是「这个还没有」。所以：已有的做实底 + 绿点（右上角数字是该类型已有几张），
   // 没添加的留虚线圈。已有的照样能点 —— 同一个类型常常要两张（比如两个清单）。
   const cnt = {};
-  S.sources.forEach((s) => { cnt[s.kind] = (cnt[s.kind] || 0) + 1; });
+  S.sources.forEach((s) => { if (s.kind !== 'divider') cnt[s.kind] = (cnt[s.kind] || 0) + 1; });
   const parts = [];
   const has = [], rest = [];
   KIND_ORDER.forEach((k) => ((cnt[k] || 0) > 0 ? has : rest).push(k));
-  // 已有的排前面：找「还想再加一张」的时候眼睛不用扫全表
   const cell = (k) => {
     const n = cnt[k] || 0;
     if (!n) return `<button data-add="${k}" title="还没添加，点一下加到看板">+ ${KIND_LABEL[k]}</button>`;
@@ -478,6 +628,8 @@ function renderAdd() {
     if (rest.length) parts.push('<span class="seplabel">可添加</span>');
   }
   if (rest.length) parts.push(rest.map(cell).join(''));
+  // 分割线单独一档放最后：它是版面元素，不是「内容卡」，别混在卡片堆里比
+  parts.push('<span class="seplabel">版面</span><button class="sepadd" data-add="divider" title="加一条横向分割线（独立的一块，可移动/调留白与粗细）">＋ 分割线</button>');
   $('#addBar').innerHTML = parts.join('');
 }
 
@@ -498,57 +650,80 @@ function renderAll() {
 
 // ---------------------------------------------------------------- 编辑事件
 $('#srcList').addEventListener('click', (e) => {
-  // 风格选择用的是 .pick .c（div），不是 button —— 只找 button 的话点它会被
-  // 当成「点空白处」去展开/收起，风格永远换不掉
-  const btn = e.target.closest('button, .pick .c[data-act]');
   const host = e.target.closest('.src');
-  if (!host) return;
+  if (!host || !S) return;
   const s = S.sources.find((x) => x.id === host.dataset.id);
   if (!s) return;
+  // 选中态：点哪一块，新加的卡就插在它后面
+  if (selId !== s.id) {
+    selId = s.id;
+    document.querySelectorAll('#srcList .src.sel').forEach((x) => x.classList.remove('sel'));
+    host.classList.add('sel');
+  }
+  const btn = e.target.closest('button, .pick .c[data-act]');
   const act = btn && btn.dataset.act;
+
   if (!act) {
-    // 点标题以外的地方也可以展开/收起
-    s._open = !s._open;
-    host.classList.toggle('open');
+    // 只有点标题栏空白 / 抓手才展开收起。
+    // 以前这里对所有非 button 的点击都 toggle，于是点进 textarea、输入框、
+    // 复选框都会把卡片收起来 —— 字根本打不进去，这就是「打字有 bug」的根。
+    if (s.kind === 'divider') return;
+    if (e.target.closest('input, textarea, select, label, .srcb, .rsz')) return;
+    if (!e.target.closest('.srch, .grip')) return;
+    if (openSet.has(s.id)) openSet.delete(s.id); else openSet.add(s.id);
+    host.classList.toggle('open', openSet.has(s.id));
     return;
   }
+
   const idx = S.sources.indexOf(s);
   s.opt = s.opt || {};
-  if (act === 'up') { if (idx > 0) { S.sources.splice(idx, 1); S.sources.splice(idx - 1, 0, s); } }
-  else if (act === 'down') { if (idx < S.sources.length - 1) { S.sources.splice(idx, 1); S.sources.splice(idx + 1, 0, s); } }
-  else if (act === 'del') { if (!confirm('删掉「' + (s.title || '这一条') + '」？')) return; S.sources.splice(idx, 1); }
-  else if (act === 'hg-style') { s.opt.style = btn.dataset.v; s._open = true; }
-  else if (act === 'cd-add') { s.opt.countdown = s.opt.countdown || []; s.opt.countdown.push({ label: '', date: '' }); s._open = true; }
-  else if (act === 'cd-del') { s.opt.countdown.splice(Number(btn.closest('[data-cd]').dataset.cd), 1); }
-  else if (act === 'it-add') { s.items = s.items || []; s.items.push({ t: '', done: false, n: '' }); s._open = true; }
-  else if (act === 'it-del') { s.items.splice(Number(btn.closest('[data-it]').dataset.it), 1); }
-  else return;
+  if (act === 'up') {
+    if (idx > 0) { S.sources.splice(idx, 1); S.sources.splice(idx - 1, 0, s); }
+  } else if (act === 'down') {
+    if (idx < S.sources.length - 1) { S.sources.splice(idx, 1); S.sources.splice(idx + 1, 0, s); }
+  } else if (act === 'del') {
+    if (!confirm('删掉「' + (s.title || KIND_LABEL[s.kind] || '这一条') + '」？')) return;
+    S.sources.splice(idx, 1);
+    openSet.delete(s.id);
+  } else if (act === 'reset-size') {
+    delete s.h; delete s.scale;
+  } else if (act === 'hg-style') {
+    s.opt.style = btn.dataset.v; openSet.add(s.id);
+  } else if (act === 'cd-add') {
+    s.opt.countdown = s.opt.countdown || []; s.opt.countdown.push({ label: '', date: '' }); openSet.add(s.id);
+  } else if (act === 'cd-del') {
+    s.opt.countdown.splice(Number(btn.closest('[data-cd]').dataset.cd), 1);
+  } else if (act === 'it-add') {
+    s.items = s.items || []; s.items.push({ t: '', done: false, n: '' }); openSet.add(s.id);
+  } else if (act === 'it-del') {
+    s.items.splice(Number(btn.closest('[data-it]').dataset.it), 1);
+  } else return;
+
   markDirty();
-  // 增删卡之后添加条也要重算：「已有 / 可添加」两组会变，只刷列表的话，
-  // 刚删掉的卡在下面还挂着实心胶囊，看着像没删掉。
   renderSources();
   renderAdd();
-  setTimeout(() => {
-    // 展开后把光标放到刚加的那一行，省一次点击
-    const host2 = document.querySelector('.src[data-id="' + s.id + '"]');
-    if (host2) { const inp = host2.querySelector('.srcb .item:last-of-type .it'); if (inp) inp.focus(); }
-  }, 0);
+  if (act === 'cd-add' || act === 'it-add') {
+    setTimeout(() => {
+      const host2 = document.querySelector('.src[data-id="' + s.id + '"]');
+      if (host2) {
+        const inp = host2.querySelector('.srcb .item:last-of-type .it');
+        if (inp) inp.focus();
+        host2.scrollIntoView({ block: 'nearest' });
+      }
+    }, 0);
+  }
 });
 
 $('#srcList').addEventListener('input', (e) => {
   const host = e.target.closest('.src');
-  if (!host) return;
+  if (!host || !S) return;
+  if (e.target.type === 'checkbox') return;   // 复选框统一走 change
   const s = S.sources.find((x) => x.id === host.dataset.id);
   if (!s) return;
   const act = e.target.dataset.act;
   if (!act) return;
   s.opt = s.opt || {};
-  if (act === 'title') { s.title = e.target.value; host.classList.toggle('off', s.on === false); }
-  else if (act === 'on') {
-    s.on = e.target.checked;
-    host.classList.toggle('off', !s.on);
-    $('#srcHint').textContent = S.sources.filter((x) => x.on !== false).length + ' 条显示中 · 按顺序从上往下排';
-  }
+  if (act === 'title') s.title = e.target.value;
   else if (act === 'text') s.opt.text = e.target.value;
   else if (act === 'cmd') s.opt.cmd = e.target.value;
   else if (act === 'url') s.opt.url = e.target.value;
@@ -563,28 +738,49 @@ $('#srcList').addEventListener('input', (e) => {
   else if (act === 'apps') {
     s.opt.apps = Math.max(1, Math.min(12, Number(e.target.value) || 5));
   }
-  else if (act === 'part') {
-    const parts = new Set(s.opt.parts || []);
-    if (e.target.checked) parts.add(e.target.dataset.part); else parts.delete(e.target.dataset.part);
-    s.opt.parts = [...parts];
-  }
   else if (act === 'cd-label' || act === 'cd-date') {
     const i = Number(e.target.closest('[data-cd]').dataset.cd);
     s.opt.countdown[i][act === 'cd-label' ? 'label' : 'date'] = e.target.value;
   }
-  else if (act.startsWith('it-')) {
+  else if (act === 'it-text' || act === 'it-note') {
     const i = Number(e.target.closest('[data-it]').dataset.it);
-    if (act === 'it-done') s.items[i].done = e.target.checked;
-    else if (act === 'it-text') s.items[i].t = e.target.value;
-    else if (act === 'it-note') s.items[i].n = e.target.value;
+    if (act === 'it-text') s.items[i].t = e.target.value; else s.items[i].n = e.target.value;
   }
+  else return;
+  markDirty();
+});
+
+$('#srcList').addEventListener('change', (e) => {
+  if (e.target.type !== 'checkbox') return;
+  const host = e.target.closest('.src');
+  if (!host || !S) return;
+  const s = S.sources.find((x) => x.id === host.dataset.id);
+  if (!s) return;
+  const act = e.target.dataset.act;
+  s.opt = s.opt || {};
+  if (act === 'on') {
+    s.on = e.target.checked;
+    host.classList.toggle('off', !s.on);
+    const on = S.sources.filter((x) => x.on !== false && x.kind !== 'divider').length;
+    const div = S.sources.filter((x) => x.kind === 'divider').length;
+    $('#srcHint').textContent = on + ' 张卡 · ' + div + ' 条分割线 · 悬停卡片拖边角改高度/大小';
+  } else if (act === 'part') {
+    const parts = new Set(s.opt.parts || []);
+    if (e.target.checked) parts.add(e.target.dataset.part); else parts.delete(e.target.dataset.part);
+    s.opt.parts = [...parts];
+  } else if (act === 'it-done') {
+    const i = Number(e.target.closest('[data-it]').dataset.it);
+    s.items[i].done = e.target.checked;
+  } else return;
   markDirty();
 });
 
 $('#addBar').addEventListener('click', (e) => {
-  const k = e.target.dataset.add;
-  if (!k) return;
-  const s = { id: 's' + Math.random().toString(36).slice(2, 8), kind: k, title: KIND_LABEL[k], on: true, opt: {} };
+  const btn = e.target.closest('[data-add]');   // 以前直接读 e.target.dataset.add：
+                                                // 点到胶囊里的绿点/数字上就点不动了
+  if (!btn) return;
+  const k = btn.dataset.add;
+  const s = { id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind: k, title: KIND_LABEL[k], on: true, opt: {} };
   if (k === 'list') s.items = [{ t: '', done: false, n: '' }];
   if (k === 'system') s.opt = { parts: ['battery', 'disk'] };
   if (k === 'clock') s.opt = { countdown: [] };
@@ -592,13 +788,23 @@ $('#addBar').addEventListener('click', (e) => {
   if (k === 'hourglass') s.opt = { size: 1.2, style: 'classic' };
   // 文字块卡默认不写标题：卡上就只有那段话，顶上多一行等于白占版面。要标题自己填。
   if (k === 'text') s.title = '';
-  s._open = true;
-  S.sources.push(s);
+  if (k !== 'divider') openSet.add(s.id);
+  // 插在选中那块后面；没选中就放末尾。加的是内容卡时跳过紧跟其后的分割线 ——
+  // 分割线是「上一块的下面那条线」，新卡应该是新的一块，排在它后面。
+  const si = S.sources.findIndex((x) => x.id === selId);
+  let at = si >= 0 ? si + 1 : S.sources.length;
+  if (k !== 'divider') {
+    while (S.sources[at] && S.sources[at].kind === 'divider') at++;
+  }
+  S.sources.splice(at, 0, s);
   markDirty();
   renderSources();
   renderAdd();
   const host = document.querySelector('.src[data-id="' + s.id + '"]');
-  if (host) { host.scrollIntoView({ block: 'nearest' }); const inp = host.querySelector('.srcb input, .srcb textarea'); if (inp) inp.focus(); }
+  if (host) {
+    host.scrollIntoView({ block: 'nearest' });
+    if (k !== 'divider') { const inp = host.querySelector('.srcb input, .srcb textarea'); if (inp) inp.focus(); }
+  }
 });
 
 ['setRefresh', 'setBase', 'setWidth'].forEach((id) => {
@@ -611,6 +817,104 @@ $('#addBar').addEventListener('click', (e) => {
     }
     markDirty();
   });
+});
+
+// ---------------------------------------------------------------- 拖边角调高度 / 大小
+// 交互照中台工作台：上下边改高度、左右边改大小、四角同时改；拖动时跟一个深色小气泡
+// 显示当前倍数；松手即存，左边立刻换成新的实际画面。
+let rz = null, rzTip = null;
+const RZ_CUR = { n: 'ns-resize', s: 'ns-resize', w: 'ew-resize', e: 'ew-resize',
+                 nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize' };
+
+function tipPaint(x, y) {
+  if (!rz) return;
+  const s = rz.s, h = getH(s), sc = getSc(s);
+  const hn = s.kind === 'divider' ? '留白' : '高';
+  const sn = s.kind === 'divider' ? '粗' : '大';
+  rzTip.innerHTML = `<b>${trim2(h)}</b><u>${hn}</u><s>×</s><b>${trim2(sc)}</b><u>${sn}</u>`;
+  const bw = rzTip.offsetWidth || 112, bh = rzTip.offsetHeight || 28;
+  let lx = x + 16, ly = y + 18;
+  if (lx + bw > innerWidth - 8) lx = x - bw - 14;
+  if (ly + bh > innerHeight - 8) ly = y - bh - 14;
+  rzTip.style.left = Math.max(8, lx) + 'px';
+  rzTip.style.top = Math.max(8, ly) + 'px';
+}
+
+$('#srcList').addEventListener('pointerdown', (e) => {
+  if (e.button || !S) return;
+  const hd = e.target.closest('[data-rzdir]');
+  if (!hd) return;
+  const host = hd.closest('.src');
+  const s = host && S.sources.find((x) => x.id === host.dataset.id);
+  if (!s) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const r = host.getBoundingClientRect();
+  rz = {
+    host, s, hd, dir: hd.dataset.rzdir, x0: e.clientX, y0: e.clientY, pid: e.pointerId,
+    h0: getH(s), sc0: getSc(s), hpx: Math.max(34, r.height), moved: false,
+  };
+  hd.classList.add('on');
+  host.classList.add('rszing');
+  document.body.classList.add('rszing');
+  try { hd.setPointerCapture(e.pointerId); } catch (_) {}
+  document.body.style.setProperty('cursor', RZ_CUR[rz.dir] || 'nwse-resize', 'important');
+  if (!rzTip) { rzTip = el('div', 'rztip'); document.body.appendChild(rzTip); }
+  rzTip.hidden = false;
+  tipPaint(e.clientX, e.clientY);
+  window.addEventListener('pointermove', onResize, true);
+  window.addEventListener('pointerup', endResize, true);
+  window.addEventListener('pointercancel', endResize, true);
+});
+
+function onResize(e) {
+  if (!rz) return;
+  const d = rz.dir;
+  const dx = e.clientX - rz.x0, dy = e.clientY - rz.y0;
+  let h = rz.h0, sc = rz.sc0;
+  if (d.includes('s')) h = rz.h0 * (rz.hpx + dy) / rz.hpx;
+  if (d.includes('n')) h = rz.h0 * (rz.hpx - dy) / rz.hpx;
+  if (d.includes('e')) sc = rz.sc0 + dx / 160;
+  if (d.includes('w')) sc = rz.sc0 - dx / 160;
+  const before = [getH(rz.s), getSc(rz.s)].join();
+  setSize(rz.s, h, sc);
+  if ([getH(rz.s), getSc(rz.s)].join() !== before) {
+    rz.moved = true;
+    tipPaint(e.clientX, e.clientY);
+    markDirty(true);   // 120ms 存一次，左边按真实渲染跟着变
+  }
+}
+
+function endResize() {
+  if (!rz) return;
+  const moved = rz.moved;
+  rz.host.classList.remove('rszing');
+  rz.hd.classList.remove('on');
+  document.body.classList.remove('rszing');
+  document.body.style.removeProperty('cursor');
+  try { rz.hd.releasePointerCapture(rz.pid); } catch (_) {}
+  if (rzTip) rzTip.hidden = true;
+  rz = null;
+  window.removeEventListener('pointermove', onResize, true);
+  window.removeEventListener('pointerup', endResize, true);
+  window.removeEventListener('pointercancel', endResize, true);
+  // 没真的拖动就别重画列表：重画会把刚按下的把手节点换掉，双击复位就收不到了
+  if (moved) {
+    renderSources();        // 标题栏那枚 ××/×× 徽标
+    markDirty(true);
+  }
+}
+
+// 双击把手：这张卡的高度 / 大小恢复 1×
+$('#srcList').addEventListener('dblclick', (e) => {
+  const hd = e.target.closest('[data-rzdir]');
+  if (!hd || !S) return;
+  const host = hd.closest('.src');
+  const s = host && S.sources.find((x) => x.id === host.dataset.id);
+  if (!s) return;
+  delete s.h; delete s.scale;
+  markDirty(true);
+  renderSources();
 });
 
 // ---------------------------------------------------------------- 预览

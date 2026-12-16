@@ -584,6 +584,7 @@ fn collect_one(src: &J, force: bool) -> J {
         "dayrail" => dayrail(src),
         "periods" => periods(src),
         "shichen" => shichen(src),
+        "divider" => json!({ "kind": "divider", "title": "", "note": "" }),
         other => err_block(src, &format!("未知来源类型：{}", other)),
     };
     v["id"] = json!(id);
@@ -598,13 +599,41 @@ fn collect_one(src: &J, force: bool) -> J {
 }
 
 pub fn collect_all(state: &J, force: bool) -> Vec<J> {
-    let mut out = Vec::new();
+    let mut out: Vec<J> = Vec::new();
     if let Some(srcs) = state.get("sources").and_then(|x| x.as_array()) {
         for s in srcs {
-            if s.get("on").and_then(|x| x.as_bool()).unwrap_or(true) {
-                out.push(collect_one(s, force));
+            if !s.get("on").and_then(|x| x.as_bool()).unwrap_or(true) {
+                continue;
             }
+            let mut b = collect_one(s, force);
+            // 控制台里拖出来的高度 / 大小倍数：不能留在 collect_one 的 TTL 缓存里
+            // （缓存存的是采集结果），每次从这里按 source 现取一份覆盖上去 ——
+            // 拖动把手时预览下一帧就跟着变，不用等 TTL 过期。
+            for key in ["h", "scale"] {
+                if let Some(v) = s.get(key) {
+                    b[key] = v.clone();
+                }
+            }
+            // 分割线不画在「首尾」和「连着的第二根」：把中间某张卡关掉之后，
+            // 它两侧的分割线会贴在一起变成两道杠，看着像脏东西。
+            if b.get("kind").and_then(|x| x.as_str()) == Some("divider") {
+                let prev_div = out
+                    .last()
+                    .map(|p| p.get("kind").and_then(|x| x.as_str()) == Some("divider"))
+                    .unwrap_or(true);
+                if prev_div {
+                    continue;
+                }
+            }
+            out.push(b);
         }
+    }
+    while out
+        .last()
+        .map(|p| p.get("kind").and_then(|x| x.as_str()) == Some("divider"))
+        .unwrap_or(false)
+    {
+        out.pop();
     }
     out
 }

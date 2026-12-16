@@ -210,6 +210,9 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
     let tiny = tiny_css * k;
     let g = g_css * k;
     let link = link_css * k;
+    // 每张卡在控制台里能单独调高度（h）与大小（scale）。循环里会按块把下面这几个
+    // 字号/间距 shadow 成缩放后的值，所以先留一份「全局默认」给空态与页脚用。
+    let (base0, small0, tiny0, g0, k0) = (base, small, tiny, g, k);
 
     let pad_l = 20.0 * k;
     let pad_r = 20.0 * k;
@@ -254,16 +257,50 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
 
     for (i, b) in blocks.iter().enumerate() {
         let kind = s(b, "kind");
-        let is_strip = kind == "kv";
+        let is_div = kind == "divider";
 
-        if i > 0 {
-            ctx.y += g + 4.0 * k; // .blk{margin-top:g+4px}
+        // 控制台右侧拖把手写进来的两个数：h = 高度倍数、scale = 整体大小倍数
+        let hf = b
+            .get("h")
+            .and_then(|x| x.as_f64())
+            .unwrap_or(1.0)
+            .clamp(0.6, 3.0) as f32;
+        let sc_raw = b
+            .get("scale")
+            .and_then(|x| x.as_f64())
+            .unwrap_or(1.0)
+            .clamp(0.7, 1.6) as f32;
+        // 高度调到 1 以下时只留白不够（内容会顶出去）——按比例把整块缩下来才真的变矮
+        let sc = (if hf < 1.0 { sc_raw * hf } else { sc_raw }).clamp(0.55, 2.2);
+
+        if is_div {
+            // 分割线现在是独立的一块：位置由它在 sources 里的次序决定，
+            // 上下拖改它占的留白、左右拖改线条粗细。
+            if i > 0 {
+                ctx.y += (g0 + 4.0 * k) * hf;
+            }
             ctx.ops.push(Op::Rule {
                 y: ctx.y,
-                thick: if is_strip { 2.0 * k } else { 3.0 * k },
+                thick: (3.0 * k * sc_raw).clamp(1.0, 12.0 * k),
             });
-            ctx.y += g; // padding-top
+            ctx.y += g0 * hf;
+            continue;
         }
+
+        // 前面没有分割线的普通卡之间留一点缝，别贴在一起（有分割线时由它带留白）
+        let prev_div = i > 0 && s(&blocks[i - 1], "kind") == "divider";
+        if i > 0 && !prev_div {
+            ctx.y += g0;
+        }
+
+        // 本块自己的字号与间距（split 之后的副本，循环结束自动失效）
+        let base = base0 * sc;
+        let small = small0 * sc;
+        let tiny = tiny0 * sc;
+        let g = g0 * sc;
+        // 图形类（沙漏、热图格子）内部是按 k 画的，跟着一起缩放才叫「整张卡变大」
+        let k = k0 * sc;
+        let y_blk = ctx.y;
 
         // ---- 标题（含右侧小注）
         let title = s(b, "title");
@@ -301,7 +338,6 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
         }
 
         // ---- 主体
-        let y_before = ctx.y;
         match kind.as_str() {
             "clock" => {
                 let big_css = (base_css * 2.9).min(160.0);
@@ -1167,8 +1203,23 @@ fn plan(fs: &FontSet, state: &J, blocks: &[J], w: u32, ks: f32) -> Plan {
             }
         }
 
+        // 高度倍数 > 1：多出来的空间留在本块底部 —— 内容位置不动，后面的分割线
+        // 往下让（跟中台里把卡片拖高几行是一回事）。< 1 已经在上面用缩放实现了。
+        if hf > 1.0 {
+            let natural = ctx.y - y_blk;
+            ctx.y = y_blk + natural * hf;
+        }
+
         if std::env::var("KD_DEBUG_PLAN").is_ok() {
-            eprintln!("[blk] {:<10} y {:.0} -> {:.0} (h {:.0})", kind, y_before, ctx.y, ctx.y - y_before);
+            eprintln!(
+                "[blk] {:<10} y {:.0} -> {:.0} (h {:.0}, hf {:.2}, sc {:.2})",
+                kind,
+                y_blk,
+                ctx.y,
+                ctx.y - y_blk,
+                hf,
+                sc
+            );
         }
     }
 
