@@ -635,6 +635,8 @@ pub fn collect_all(state: &J, force: bool) -> Vec<J> {
     {
         out.pop();
     }
+    // 每次采集顺手喂给「每日存档」：节流 15 秒，跨天自动换文件（见 archive.rs）
+    crate::archive::note(&out);
     out
 }
 

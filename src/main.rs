@@ -7,6 +7,7 @@
 // 所以安装包就是这一个二进制，双击即跑，装机不需要任何运行时。
 
 mod aiuse;
+mod archive;
 mod collect;
 mod fonts;
 mod http;
@@ -131,6 +132,7 @@ fn main() {
 
     let data = dir.unwrap_or_else(data_dir);
     let store = state::Store::new(data.clone());
+    archive::init(&data);
 
     let fset = match fonts::load() {
         Some(f) => f,

@@ -140,6 +140,46 @@ body.win .main{height:calc(100vh - 46px)}
 .set .f input{width:68px;text-align:center}
 .set .note{grid-column:1/-1;font-size:11px;color:var(--faint);line-height:1.6}
 
+/* 总结（周/月）：数据来自 data/days 每日存档 */
+.sumbox{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(940px,calc(100vw - 44px));max-height:calc(100vh - 56px);
+  background:#fff;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.24);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.sumhead{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line2);flex:none}
+.sumhead .tabs{display:flex;gap:2px;background:#f1f0ea;border-radius:8px;padding:2px}
+.sumhead .tabs button{border:0;background:transparent;padding:4px 13px;font-size:12px;border-radius:6px;color:var(--dim)}
+.sumhead .tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08);font-weight:600}
+.sumhead .rng{font-size:12px;color:var(--dim);min-width:180px;text-align:center;font-variant-numeric:tabular-nums}
+.sumhead .icon[disabled]{opacity:.3;cursor:default}
+.sumbody{padding:16px 18px 18px;overflow:auto}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kpi{background:#faf9f5;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;min-width:0}
+.kpi .k{font-size:11px;color:var(--faint)}
+.kpi .v{font-size:19px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi .s{font-size:11px;color:var(--dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sech{font-size:11px;color:var(--faint);letter-spacing:.4px;margin:16px 0 6px;font-weight:600}
+.dayrow{display:grid;grid-template-columns:92px 1fr 158px;gap:10px;align-items:center;padding:3px 0;font-size:12px}
+.dayrow .d{color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+.dayrow .d b{color:var(--ink);font-weight:600}
+.dayrow .bars{display:flex;flex-direction:column;gap:3px;min-width:0}
+.bar{height:6px;border-radius:3px;background:#efeee9;position:relative;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#2a2a27}
+.bar.hu i{background:#a9a59a}
+.dayrow .n{text-align:right;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dayrow.none{opacity:.4}
+.approw{display:grid;grid-template-columns:120px 1fr 86px;gap:10px;align-items:center;padding:3px 0;font-size:12px}
+.approw .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.approw .tm{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums}
+.hours{display:grid;grid-template-columns:36px 1fr;gap:4px 8px;align-items:center;font-size:11px;color:var(--faint)}
+.hgrid{display:grid;grid-template-columns:repeat(24,1fr);gap:2px}
+.hgrid i{height:15px;border-radius:3px;display:block;background:#efeee9}
+.haxis{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;font-size:9px;color:var(--faint);text-align:center;margin-top:1px}
+.sumfoot{font-size:11px;color:var(--faint);line-height:1.7;margin-top:14px;border-top:1px solid var(--line2);padding-top:10px}
+.lg{display:inline-flex;align-items:center;gap:5px;margin-right:10px}
+.lg i{display:inline-block;width:10px;height:6px;border-radius:2px}
+
 /* toast */
 .toast{
   position:fixed;right:16px;bottom:16px;background:var(--ink);color:#fff;
@@ -282,6 +322,7 @@ body.rszing,body.rszing *{user-select:none!important}
     <span class="dot" id="netDot"></span><span id="addrText">正在取地址…</span>
   </div>
   <div class="chip"><span class="dot" id="devDot"></span><span id="devText">设备离线</span></div>
+  <button class="ghost" id="sumBtn" title="每周 / 每月总结">总结</button>
   <button class="ghost" id="wzBtn">使用引导</button>
 </div>
 
@@ -330,6 +371,24 @@ body.rszing,body.rszing *{user-select:none!important}
       <div class="f"><label>页宽</label><input type="number" id="setWidth" min="320" max="1200"><span class="hint">px</span></div>
       <div class="note" id="setNote"></div>
     </div>
+  </div>
+</div>
+
+<div class="wz" id="sum">
+  <div class="sumbox">
+    <div class="sumhead">
+      <div class="tabs" id="sumTabs">
+        <button data-period="week" class="on">本周</button>
+        <button data-period="month">本月</button>
+      </div>
+      <div class="spacer"></div>
+      <button class="icon" id="sumPrev" title="上一段">‹</button>
+      <div class="rng" id="sumRange">—</div>
+      <button class="icon" id="sumNext" title="下一段">›</button>
+      <div class="spacer"></div>
+      <button class="ghost" id="sumClose">关闭</button>
+    </div>
+    <div class="sumbody" id="sumBody"></div>
   </div>
 </div>
 
@@ -1229,6 +1288,116 @@ function buildWizard() {
   });
 }
 
+
+// ---------------------------------------------------------------- 周/月总结
+// 数据来自 data/days/YYYY-MM-DD.json（每天最后一次采集的整屏 blocks）
+const SUM = { period: 'week', offset: 0 };
+function hm(mins) {
+  mins = Math.max(0, Math.round(mins || 0));
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return h ? (m ? h + ' 小时 ' + m + ' 分' : h + ' 小时') : m + ' 分';
+}
+function hms(sec) { return hm((sec || 0) / 60); }
+function dLab(s) { const p = String(s || '').split('-'); return p.length === 3 ? (+p[1]) + '月' + (+p[2]) + '日' : s; }
+
+function sumHTML(d) {
+  const days = d.days || [];
+  const has = days.filter((x) => x.has);
+  const tot = d.totals || {}, avg = d.avg || {};
+  // 最高单日 AI
+  let best = null;
+  for (const x of has) if (!best || x.ai > best.ai) best = x;
+  const kpis = `<div class="kpis">
+    <div class="kpi"><div class="k">日均 AI 活跃</div><div class="v">${hm(avg.ai)}</div><div class="s">累计 ${hm(tot.ai)}</div></div>
+    <div class="kpi"><div class="k">日均屏幕时间</div><div class="v">${hm(avg.screen)}</div><div class="s">累计 ${hm(tot.screen)}</div></div>
+    <div class="kpi"><div class="k">有存档的天数</div><div class="v">${d.recorded} / ${d.n_days}</div><div class="s">${d.recorded ? '日均按有存档的日子算' : '还没有任何一天的存档'}</div></div>
+    <div class="kpi"><div class="k">AI 最多的一天</div><div class="v">${best ? hm(best.ai) : '—'}</div><div class="s">${best ? best.date.slice(5) + ' ' + best.wd : '—'}</div></div>
+  </div>`;
+
+  if (!has.length) {
+    return kpis + `<div class="sech">说明</div>
+      <div class="tip">这段时间里还没有存档。从今天起每天会自动把最后一版画面数据写进 <code>data/days/${d.today}.json</code>，明天再回来看就有了。</div>`;
+  }
+
+  let maxMin = 1;
+  for (const x of has) maxMin = Math.max(maxMin, x.ai || 0, x.screen || 0);
+  const dayRows = days.map((x) => {
+    if (!x.has) {
+      return `<div class="dayrow none"><div class="d"><b>${x.date.slice(5)}</b> ${x.wd}</div><div class="bars"><div class="bar"></div><div class="bar hu"></div></div><div class="n">无存档</div></div>`;
+    }
+    const wAi = Math.min(100, (x.ai || 0) / maxMin * 100).toFixed(1);
+    const wHu = Math.min(100, (x.screen || 0) / maxMin * 100).toFixed(1);
+    return `<div class="dayrow"><div class="d"><b>${x.date.slice(5)}</b> ${x.wd}</div>
+      <div class="bars"><div class="bar" title="AI ${hm(x.ai)}"><i style="width:${wAi}%"></i></div>
+      <div class="bar hu" title="屏幕 ${hm(x.screen)}"><i style="width:${wHu}%"></i></div></div>
+      <div class="n">AI ${hm(x.ai)} · 屏 ${hm(x.screen)}</div></div>`;
+  }).join('');
+  const legend = `<div style="font-size:11px;color:var(--faint);margin-bottom:4px"><span class="lg"><i style="background:#2a2a27"></i>AI 活跃</span><span class="lg"><i style="background:#a9a59a"></i>屏幕时间</span></div>`;
+
+  const apps = d.top_apps || [];
+  const appMax = apps.length ? apps[0][1] : 1;
+  const appHTML = apps.length
+    ? apps.map(([n, s]) => `<div class="approw"><div class="nm" title="${esc(n)}">${esc(n)}</div>
+        <div class="bar"><i style="width:${Math.min(100, s / appMax * 100).toFixed(1)}%;background:#6d6a63"></i></div>
+        <div class="tm">${hms(s)}</div></div>`).join('')
+    : '<div class="tip">这段时间的存档里没有 App 用时数据（屏幕时间卡可能没开或读不到）。</div>';
+
+  const mkH = (arr, label) => {
+    const a = Array.isArray(arr) ? arr : [];
+    const mx = Math.max(1, ...a);
+    const cells = Array.from({ length: 24 }, (_, i) => {
+      const v = a[i] || 0;
+      const al = v ? (0.12 + 0.86 * (v / mx)) : 0;
+      const bg = v ? `rgba(27,27,25,${al.toFixed(2)})` : '';
+      return `<i style="${bg ? 'background:' + bg : ''}" title="${i}:00–${i + 1}:00 · ${hm(v)}"></i>`;
+    }).join('');
+    const axis = Array.from({ length: 24 }, (_, i) => '<span>' + (i % 6 === 0 ? i : '') + '</span>').join('');
+    return `<div>${label}</div><div><div class="hgrid">${cells}</div><div class="haxis">${axis}</div></div>`;
+  };
+
+  return kpis + `
+    <div class="sech">按天</div>${legend}${dayRows}
+    <div class="sech">常用 App（每天前 5 名累计）</div>${appHTML}
+    <div class="sech">时段分布（累计分钟数，越黑越多）</div>
+    <div class="hours">${mkH(d.ai_hours, 'AI')}${mkH(d.human_hours, '人')}</div>
+    <div class="sumfoot">数据来自 <code>data/days/YYYY-MM-DD.json</code>，是当天最后一次采集的看板数据（不是图片）。缺存档的日子不计入日均；App 榜只累计每天存档里前 5 名。</div>`;
+}
+
+async function loadSummary() {
+  const body = $('#sumBody');
+  body.innerHTML = '<div class="tip" style="margin:0">正在读存档…</div>';
+  let d;
+  try {
+    d = await api('/api/summary?period=' + SUM.period + '&offset=' + SUM.offset);
+  } catch (e) {
+    body.innerHTML = '<div class="tip" style="margin:0">读取失败：' + esc(e.message) + '</div>';
+    return;
+  }
+  $('#sumRange').textContent = SUM.period === 'month'
+    ? d.from.slice(0, 4) + '年' + (+d.from.slice(5, 7)) + '月'
+    : dLab(d.from) + ' – ' + dLab(d.to);
+  $('#sumNext').disabled = SUM.offset >= 0;
+  document.querySelectorAll('#sumTabs button').forEach((b) => b.classList.toggle('on', b.dataset.period === SUM.period));
+  body.innerHTML = sumHTML(d);
+  body.scrollTop = 0;
+}
+function openSummary() {
+  $('#sum').classList.add('open');
+  loadSummary();
+}
+$('#sumBtn').onclick = openSummary;
+$('#sumClose').onclick = () => $('#sum').classList.remove('open');
+$('#sum').addEventListener('click', (e) => { if (e.target === $('#sum')) $('#sum').classList.remove('open'); });
+$('#sumTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-period]');
+  if (!b) return;
+  SUM.period = b.dataset.period;
+  SUM.offset = 0;
+  loadSummary();
+});
+$('#sumPrev').onclick = () => { SUM.offset--; loadSummary(); };
+$('#sumNext').onclick = () => { if (SUM.offset < 0) { SUM.offset++; loadSummary(); } };
+
 $('#wzBtn').onclick = () => {
   buildWizard();
   $('#wz').classList.add('open');
@@ -1244,6 +1413,7 @@ $('#wzNext').onclick = () => {
 bindWzActions();
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && $('#wz').classList.contains('open')) $('#wz').classList.remove('open');
+  if (e.key === 'Escape' && $('#sum').classList.contains('open')) $('#sum').classList.remove('open');
 });
 
 $('#quitBtn').onclick = async () => {

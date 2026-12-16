@@ -720,6 +720,29 @@ fn route(app: &Arc<App>, req: crate::http::Request) {
             return;
         }
 
+        "/api/summary" => {
+            let period = q.get("period").map(|x| x.as_str()).unwrap_or("week");
+            let offset = q.get("offset").and_then(|x| x.parse::<i32>().ok()).unwrap_or(0);
+            let body = crate::archive::summary(&app.store.dir, period, offset);
+            send_text(req, 200, &body.to_string(), "application/json");
+            return;
+        }
+
+        "/api/history" => {
+            let body = crate::archive::index(&app.store.dir);
+            send_text(req, 200, &body.to_string(), "application/json");
+            return;
+        }
+
+        "/api/day" => {
+            let date = q.get("date").cloned().unwrap_or_default();
+            match crate::archive::day(&app.store.dir, &date) {
+                Some(v) => send_text(req, 200, &v.to_string(), "application/json"),
+                None => send_text(req, 404, "no such day", "text/plain; charset=utf-8"),
+            }
+            return;
+        }
+
         "/api/net" => {
             let a = net::preferred(app.port);
             send_text(req, 200, &a.to_string(), "application/json");

@@ -149,6 +149,29 @@ bash packaging/build-mac.sh      # 构建 + 静默安装 + 重启；加 --no-ins
 `hourglass` 的五种风格都是 Rust 矢量画的（墨水屏没有半透明，玻璃反光只能用浅灰暗示），
 文生图只用来定调子，实际形状按风格重绘。`size` 管大小，一屏塞得多就往 0.8 调。
 
+### 每天存档，周/月总结
+
+看板内容不存图片，而是每天存一份**数据**：`data/days/YYYY-MM-DD.json`。每次采集结尾顺手写
+当天文件（同一自然日 15 秒内最多一次，先写临时文件再改名），所以文件里留下的是**那一天最后
+一次采集的整屏 blocks** —— 也就是当天结束时的画面内容；跨天第一次采集自动写到新一天。
+
+- 目录：`~/Library/Application Support/kindle-dash/data/days/`（Windows 在 `%APPDATA%\KindleDashboard\data\days\`）
+- 一天一个文件，约 1–3 KB：`{v, date, savedAt, savedAtText, blocks}`，`blocks` 与 `/api/blocks` 同构。
+- 不依赖定时任务：只要服务在跑、设备在拉图就会写；那天没开机就没有那天的文件。
+- 缺的日子不会补假数据：汇总里标 `has:false`，不计入日均（所以「3 / 7 天」一眼能看出来）。
+
+接口：
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/summary?period=week\|month&offset=0` | 区间汇总：每天的 AI 分钟 / 屏幕分钟 / App、合计与日均、常用 App 累计、24 小时分布；`offset=-1` 上一周/上一月 |
+| `GET /api/history` | 已存档的日期列表（新的在前）与存档目录 |
+| `GET /api/day?date=YYYY-MM-DD` | 某一天的原始存档 |
+
+控制台顶栏「总结」就是这些接口的可视化：本周/本月切换、‹ › 翻页、日均卡片、按天双条
+（深色 AI、浅色屏幕）、常用 App、24 小时分布。App 榜只累计每天存档里出现的前几名
+（`screen` 卡只记了 Top N），合计看 `totals`。
+
 `system` 里「系统繁忙」原来叫「负载」：最近 1 分钟平均有多少个任务在排队等 CPU，
 跟核数比才有意义（比核数少算轻，超过就是超载）。磁盘写「剩 64 / 共 228 GB」——
 只写剩多少看不出这块盘到底多大。
@@ -211,6 +234,9 @@ GET  /console                                 控制台（人看）
 GET  /screen                                  HTML 版看板（人用浏览器看）
 GET|POST /api/state                           读/写全部状态
 GET  /api/blocks                              当前采集结果（排查用）
+GET  /api/summary?period=&offset=             周/月汇总（从每日存档算）
+GET  /api/history                             已存档日期列表
+GET  /api/day?date=                           某天原始存档
 GET  /api/net                                 局域网与 Tailscale 地址
 GET  /api/env                                 版本、引擎、字体、State 路径
 GET  /api/device                              在线状态、已拉帧数、按钮矩形
@@ -323,6 +349,7 @@ Kindle 固件与内核的接口，`fb0/virtual_size` 报双倍高度是实测结
 src/main.rs      参数、数据目录、起服务、开浏览器
 src/httpd.rs     全部路由、出图缓存、插线探测与安装
 src/state.rs     state.json 读写与字段兜底
+src/archive.rs   每日存档（data/days）与周/月汇总
 src/collect.rs   十三种采集器 + 分割线（空块）+ TTL 缓存
 src/screen.rs    系统屏幕使用时间（读 knowledgeC.db，区间并集）
 src/aiuse.rs     AI 活跃分钟（扫本地会话记录尾部的时间戳）
